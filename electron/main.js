@@ -1,14 +1,16 @@
 import { readFileSync, watch } from 'node:fs';
-import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { access, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { esPortada } from '../src/inventario.js';
 import { guardar, leer } from './almacen.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RAIZ, 'dist');
 const ORIGEN = 'app://biblioteca';
-const ARCHIVO = 'inventario.json';
+const ARCHIVO = 'inventario.json', PORTADAS = 'portadas';
 
 // Permite probar sin tocar los datos reales.
 if (process.env.BIBLIOTECA_PRUEBA) app.setPath('userData', join(process.env.BIBLIOTECA_PRUEBA, 'config'));
@@ -24,6 +26,11 @@ const existe = (r) => access(r).then(() => true, () => false);
 const rutaConfig = () => join(app.getPath('userData'), 'config.json');
 const ruta = () => join(carpeta, ARCHIVO);
 
+/** Lleva las portadas a otra carpeta sin reemplazar las que ya estén ahí. */
+async function copiarPortadas(desde, hasta) {
+  if (await existe(join(desde, PORTADAS))) await cp(join(desde, PORTADAS), join(hasta, PORTADAS), { recursive: true, force: false });
+}
+
 async function prepararDatos() {
   let elegida;
   try { elegida = JSON.parse(await readFile(rutaConfig(), 'utf8')).carpeta; } catch { /* primera vez */ }
@@ -32,6 +39,7 @@ async function prepararDatos() {
   // Si la carpeta elegida no está disponible (nube sin montar), no se siembra nada: se mostraría un inventario viejo.
   if (!elegida && !await existe(ruta())) {
     await mkdir(carpeta, { recursive: true });
+    await copiarPortadas(join(RAIZ, 'semilla'), carpeta);
     await copyFile(join(RAIZ, 'semilla', ARCHIVO), ruta());
   }
   vigilar();
@@ -73,6 +81,14 @@ responder('inventario:guardar', (libros, version) => {
   cola = turno.catch(() => {});
   return turno;
 });
+responder('portada:guardar', async (bytes) => {
+  const jpg = Buffer.from(bytes);
+  if (jpg.length > 3e6 || jpg.readUInt16BE(0) !== 0xffd8) return { error: 'malaPortada' };
+  const nombre = `${randomUUID()}.jpg`;
+  await mkdir(join(carpeta, PORTADAS), { recursive: true });
+  await writeFile(join(carpeta, PORTADAS, nombre), jpg);
+  return { nombre };
+});
 responder('carpeta:actual', async () => ({ carpeta }));
 responder('carpeta:abrir', async () => ({ error: await shell.openPath(carpeta) ? 'archivo' : undefined }));
 responder('carpeta:elegir', async () => {
@@ -80,7 +96,10 @@ responder('carpeta:elegir', async () => {
   if (canceled || !nueva || nueva === carpeta) return { cancelado: true };
   const destino = join(nueva, ARCHIVO);
   if (await existe(destino)) await leer(destino); // valida antes de cambiar
-  else await copyFile(ruta(), destino);
+  else {
+    await copiarPortadas(carpeta, nueva);
+    await copyFile(ruta(), destino);
+  }
   await mkdir(dirname(rutaConfig()), { recursive: true });
   await writeFile(rutaConfig(), JSON.stringify({ carpeta: nueva }));
   carpeta = nueva;
@@ -109,7 +128,12 @@ if (!process.env.BIBLIOTECA_PRUEBA && !app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
     protocol.handle('app', (pedido) => {
-      const archivo = normalize(join(DIST, decodeURIComponent(new URL(pedido.url).pathname)));
+      const camino = decodeURIComponent(new URL(pedido.url).pathname), portada = camino.startsWith(`/${PORTADAS}/`) && camino.slice(PORTADAS.length + 2);
+      if (portada) {
+        if (!esPortada(portada)) return new Response('', { status: 404 });
+        return readFile(join(carpeta, PORTADAS, portada)).then((b) => new Response(b, { headers: { 'Content-Type': 'image/jpeg' } }), () => new Response('', { status: 404 }));
+      }
+      const archivo = normalize(join(DIST, camino));
       if (!archivo.startsWith(DIST + sep)) return new Response('', { status: 404 });
       return net.fetch(pathToFileURL(archivo).href);
     });

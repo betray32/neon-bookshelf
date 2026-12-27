@@ -1,6 +1,10 @@
 // Lógica pura del inventario (sin DOM ni red).
 
-export const TEXTOS_LIBRO = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'descripcion', 'notas'];
+export const TEXTOS_LIBRO = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'escrito', 'descripcion', 'momento', 'biografia', 'notas'];
+export const TEXTOS_LARGOS = ['descripcion', 'momento', 'biografia', 'notas'];
+/** De pie, acostado sobre los demás en una de tres pilas, o guardado en la fila de atrás. */
+export const POSICIONES = ['', 'izquierda', 'centro', 'derecha', 'atras'];
+export const esPortada = (v) => /^[\w-]{1,80}\.jpg$/.test(v);
 export const ESTADOS = ['', 'pendiente', 'leyendo', 'leido'];
 export const COLORES = ['#23477a', '#5a7da2', '#7b2f3c', '#2f5d50', '#cb9d45', '#4a2a7c', '#dad3cb', '#1b1b20'];
 
@@ -14,6 +18,12 @@ export function semilla(s) {
   // Mezcla final: sin ella, textos parecidos dan números parecidos.
   n = Math.imul(n ^ (n >>> 15), 2246822507) >>> 0;
   return (n ^ (n >>> 13)) >>> 0;
+}
+
+/** Medidas del libro en el librero; el alto varía un poco para que la fila se vea natural. */
+export function medidas(l) {
+  const s = semilla(l.id);
+  return { grosor: .13 + l.grosor * .085 + (s % 7) * .006, alto: 2.08 + ((s >>> 4) % 9) * .055, s };
 }
 
 const texto = (v, max = 300) => (['string', 'number'].includes(typeof v) ? String(v).trim().slice(0, max) : '');
@@ -35,7 +45,9 @@ export const tintaPara = (fondo) => (contraste(fondo, '#fbf6ec') >= contraste(fo
 export function limpiarLibro(l) {
   const id = texto(l?.id) || crypto.randomUUID();
   const libro = { id };
-  for (const c of TEXTOS_LIBRO) libro[c] = texto(l?.[c], ['descripcion', 'notas'].includes(c) ? 3000 : 300);
+  for (const c of TEXTOS_LIBRO) libro[c] = texto(l?.[c], TEXTOS_LARGOS.includes(c) ? 3000 : 300);
+  libro.portada = esPortada(l?.portada) ? l.portada : '';
+  libro.posicion = POSICIONES.includes(l?.posicion) ? l.posicion : '';
   libro.estado = ESTADOS.includes(l?.estado) ? l.estado : '';
   libro.color = esHex(l?.color) ? l.color.toLowerCase() : COLORES[semilla(libro.titulo) % COLORES.length];
   libro.tinta = esHex(l?.tinta) && contraste(l.tinta, libro.color) >= 3 ? l.tinta.toLowerCase() : tintaPara(libro.color);
@@ -85,7 +97,7 @@ function casiIgual(a, b) {
   return Math.max(a.length, b.length) - i - j <= 1;
 }
 
-const PESOS = { titulo: 6, autor: 5, genero: 3, editorial: 2, estante: 2, anio: 2, descripcion: 1, notas: 1 };
+const PESOS = { titulo: 6, autor: 5, genero: 3, editorial: 2, estante: 2, anio: 2, escrito: 1, descripcion: 1, notas: 1 };
 
 /** Busca en todos los campos, sin tildes y tolerando un error por palabra. Ordena por relevancia. */
 export function buscar(libros, consulta) {
@@ -112,6 +124,26 @@ export function buscar(libros, consulta) {
   const ordenar = (tolerar) => libros.map((l) => [puntuar(l, tolerar), l]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).map(([, l]) => l);
   const exactos = ordenar(false);
   return exactos.length ? exactos : ordenar(true);
+}
+
+/** Dentro de una categoría u otro grupo: por autor y luego por título. La repisa conserva su orden físico. */
+export const porAutor = (libros, idioma = 'es') => [...libros].sort((a, b) => !a.autor - !b.autor || a.autor.localeCompare(b.autor, idioma) || a.titulo.localeCompare(b.titulo, idioma, { numeric: true }));
+
+/** Mueve un libro junto a otro (o encima de los de pie, en la pila `encima`) y adopta su repisa. */
+export function moverLibro(libros, id, { id: junto, despues, encima }) {
+  const ref = libros.find((l) => l.id === junto), libro = libros.find((l) => l.id === id);
+  if (!ref || !libro || ref === libro) return libros;
+  const otros = libros.filter((l) => l.id !== id), pila = ref.posicion === 'atras' ? '' : encima, posicion = pila || ref.posicion;
+  // Sobre una pila que ya existe queda arriba de todo: las pilas se listan de arriba hacia abajo.
+  const tope = pila ? otros.findIndex((l) => l.estante === ref.estante && l.posicion === pila) : -1;
+  const i = tope >= 0 ? tope : otros.indexOf(ref) + (despues ? 1 : 0);
+  return otros.toSpliced(i, 0, { ...libro, estante: ref.estante, posicion });
+}
+/** Cambia de repisa: queda al final de la nueva. */
+export function cambiarRepisa(libros, id, estante) {
+  const libro = libros.find((l) => l.id === id), otros = libros.filter((l) => l.id !== id);
+  const i = otros.findLastIndex((l) => l.estante === estante);
+  return otros.toSpliced(i < 0 ? otros.length : i + 1, 0, { ...libro, estante, posicion: '' });
 }
 
 export const AGRUPACIONES = ['estante', 'genero', 'autor', 'estado', 'estrellas'];

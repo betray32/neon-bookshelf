@@ -1,16 +1,22 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './estilos.css';
-import { h } from './dom.js';
+import { h, segmento } from './dom.js';
 import { crearEscena, NEONES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
-import { AGRUPACIONES, agrupar, buscar } from './inventario.js';
+import { AGRUPACIONES, agrupar, buscar, cambiarRepisa, moverLibro, porAutor, semilla } from './inventario.js';
+import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
+import { panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
 import { abrirAjustes, abrirGastos, abrirLista } from './ventanas.js';
 import { elegirIdioma, idiomaActual, idiomaInicial, t } from './textos.js';
 
 const api = window.biblioteca;
 const app = document.getElementById('app');
-const estado = { libros: [], version: null, q: '', por: AGRUPACIONES.includes(localStorage.getItem('agrupar')) ? localStorage.getItem('agrupar') : 'estante', abierto: null, editando: false };
+// Cada vista recuerda su agrupación. Las portadas no dependen del orden físico; los lomos lo siguen.
+const VISTAS = { portadas: 'genero', lomos: 'estante' };
+const agrupacionDe = (vista) => [localStorage.getItem(`agrupar-${vista}`), VISTAS[vista]].find((a) => AGRUPACIONES.includes(a));
+const vistaInicial = localStorage.getItem('vista') === 'lomos' ? 'lomos' : 'portadas';
+const estado = { libros: [], version: null, q: '', vista: vistaInicial, por: agrupacionDe(vistaInicial), abierto: null, editando: false, organizando: false, idea: null, propuesta: null };
 let escena = null, guardando = false, listo = false, visibles = [];
 
 elegirIdioma(idiomaInicial());
@@ -68,17 +74,26 @@ function avisar(mensaje, accion) {
 
 /* ---------- Biblioteca ---------- */
 
-const nombreGrupo = (clave) => {
-  if (estado.por === 'estado') return t(`estado_${clave}`);
-  if (estado.por === 'estrellas') return clave ? t('estrella', clave) : t('sinEstrellas');
-  return clave || t(`sin_${estado.por}`);
+const nombreGrupo = (clave, por) => {
+  if (por === 'estado') return t(`estado_${clave}`);
+  if (por === 'estrellas') return clave ? t('estrella', clave) : t('sinEstrellas');
+  return clave || t(`sin_${por}`);
 };
 
-function ordenar() {
-  const colores = new Map(agrupar(estado.libros, estado.por, idiomaActual()).map((g, i) => [g.clave, NEONES[i % NEONES.length]]));
-  const grupos = agrupar(buscar(estado.libros, estado.q), estado.por, idiomaActual());
+function ordenar(vuelo = null) {
+  // Al organizar se muestra siempre el librero, con la idea elegida o como está hoy.
+  const { vista, por, q, libros } = estado.organizando ? { vista: 'lomos', por: 'estante', q: '', libros: estado.propuesta?.libros ?? estado.libros } : estado;
+  const colores = new Map(agrupar(estado.libros, por, idiomaActual()).map((g, i) => [g.clave, NEONES[i % NEONES.length]]));
+  const buscando = !!q.trim(), hallados = buscar(libros, q);
+  const comoEnCasa = vista === 'lomos' && por === 'estante' && !buscando;
+  const repisas = agrupar(buscando || por === 'estante' ? hallados : porAutor(hallados, idiomaActual()), por, idiomaActual());
+  // La fila de atrás se muestra como una repisa propia, justo debajo de la que la tapa.
+  const grupos = !comoEnCasa ? repisas : repisas.flatMap((g) => [false, true].map((atras) => ({ ...g, atras, libros: g.libros.filter((l) => (l.posicion === 'atras') === atras) }))).filter((g) => g.libros.length);
   visibles = grupos.flatMap((g) => g.libros);
-  escena?.ordenar(grupos.map((g) => ({ nombre: nombreGrupo(g.clave), color: colores.get(g.clave), libros: g.libros })), estado.por === 'estante' && !estado.q.trim() && visibles.length / grupos.length >= 12, !!estado.q.trim() || visibles.length <= 40);
+  escena?.ordenar(grupos.map((g) => ({ nombre: g.atras ? t('filaAtras', nombreGrupo(g.clave, por)) : nombreGrupo(g.clave, por), color: colores.get(g.clave), libros: g.libros })), {
+    filaPropia: comoEnCasa && visibles.length / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo,
+  });
+  ayuda.textContent = t(comoEnCasa ? 'ayudaRepisa' : 'ayuda');
   contador.textContent = estado.q.trim() ? t('resultados', visibles.length) : t('libros', estado.libros.length);
   vacio.replaceChildren(...(visibles.length ? [] : estado.libros.length
     ? [h('p', {}, t('nada')), h('button', { onclick: limpiarBusqueda }, t('borrarBusqueda'))]
@@ -88,6 +103,7 @@ function ordenar() {
 function refrescar() {
   if (!listo) return;
   if (!estado.editando) escena?.sincronizar(estado.libros);
+  if (estado.organizando) { pintarOrganizar(); return; }
   ordenar();
   if (estado.abierto && !estado.editando) {
     const l = estado.libros.find((x) => x.id === estado.abierto);
@@ -115,8 +131,9 @@ function pintarBarra() {
   barra.replaceChildren(
     h('div', { className: 'marca' }, h('img', { src: logoUrl, alt: '' }), h('div', {}, h('h1', {}, __NOMBRE__), contador)),
     h('div', { className: 'busqueda' }, buscador, sugerencias),
+    segmento('vista', t('vista'), [...Object.keys(VISTAS), 'organizar'].map((v) => [v, t(`vista_${v}`)]), estado.vista, cambiarVista),
     h('label', { className: 'orden' }, h('span', {}, t('agrupar')),
-      h('select', { onchange: (e) => { estado.por = e.target.value; localStorage.setItem('agrupar', estado.por); ordenar(); } },
+      h('select', { onchange: (e) => { estado.por = e.target.value; localStorage.setItem(`agrupar-${estado.vista}`, estado.por); ordenar(); } },
         AGRUPACIONES.map((a) => h('option', { value: a, selected: a === estado.por }, t(`grupo_${a}`))))),
     h('nav', {},
       h('button', { className: 'texto', onclick: () => abrirLista(() => visibles, abrir) }, t('lista')),
@@ -127,7 +144,19 @@ function pintarBarra() {
     h('button', { onclick: () => escena?.inicio() }, t('inicio')),
     h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, '−'),
     h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, '+'));
-  ayuda.textContent = t('ayuda');
+}
+
+function cambiarVista(vista) {
+  if (vista === 'organizar') { organizar(); return; }
+  if (vista === estado.vista) return;
+  Object.assign(estado, { vista, por: agrupacionDe(vista) });
+  localStorage.setItem('vista', vista);
+  pintarBarra();
+  barra.querySelector(`[data-foco=vista-${vista}]`).focus({ preventScroll: true });
+  escena?.inicio();
+  ordenar();
+  ayuda.classList.remove('vista');
+  setTimeout(() => ayuda.classList.add('vista'), 7000);
 }
 
 function ajustes() {
@@ -184,12 +213,68 @@ function mostrarPanel(contenido) {
   if (foco) panel.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
 }
 
+/** Cambia el orden o las repisas y ofrece volver atrás. Devuelve si resultó. */
+async function reordenar(cambio, mensaje) {
+  const antes = estado.libros, error = await guardar(cambio);
+  if (error) { avisar(t(error)); return false; }
+  avisar(mensaje(), { nombre: t('deshacer'), hacer: async () => { const e = await guardar((ls) => aplicarOrden(ls, antes)); if (e) avisar(t(e)); } });
+  return true;
+}
+async function reubicar(id, cambio) {
+  const lugar = () => estado.libros.find((l) => l.id === id);
+  const { titulo } = lugar();
+  if (await reordenar(cambio, () => t('movido', titulo, lugar()?.estante)) && estado.abierto === id) escena?.elegir(lugar()); // la vista lo sigue
+}
+
+/* ---------- Organizar ---------- */
+
+function organizar() {
+  if (estado.editando && !dejarEdicion()) return;
+  Object.assign(estado, { organizando: true, idea: null, abierto: null });
+  pintarOrganizar();
+  escena?.planoGeneral(true);
+}
+/** El orden propio se guarda antes de aplicar una idea, para poder volver a él aunque se prueben varias. */
+const huella = (ls) => String(semilla(JSON.stringify(ls.map((l) => [l.id, l.estante, l.posicion]))));
+const miOrden = () => { try { return JSON.parse(localStorage.getItem('mi-orden')); } catch { return null; } };
+function guardarMiOrden(orden) {
+  const previo = miOrden();
+  const lugares = previo?.aplicado === huella(estado.libros) ? previo.lugares : estado.libros.map((l) => [l.id, l.estante, l.posicion]);
+  return () => localStorage.setItem('mi-orden', JSON.stringify({ lugares, aplicado: huella(orden) }));
+}
+function pintarOrganizar(vuelo) {
+  const mio = miOrden();
+  const ideas = IDEAS.map((id) => ({ id, p: proponer(estado.libros, id, idiomaActual()) })).filter(({ id, p }) => p && !(id === 'reunir' && !p.movidos));
+  if (mio) {
+    const orden = aplicarOrden(estado.libros, mio.lugares.map(([id, estante, posicion]) => ({ id, estante, posicion })));
+    if (huella(orden) !== huella(estado.libros)) ideas.unshift({ id: 'mio', p: resumir(estado.libros, orden, null, idiomaActual()) });
+  }
+  estado.propuesta = ideas.find((i) => i.id === estado.idea)?.p ?? null;
+  mostrarPanel(panelOrganizar({
+    ideas: ideas.map(({ id, p }) => ({ id, movidos: p.movidos })), idea: estado.idea, propuesta: estado.propuesta, notas: observar(estado.libros, idiomaActual()),
+    elegir: (idea) => { estado.idea = idea; pintarOrganizar(true); },
+    aplicar: async () => {
+      const orden = estado.propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
+      estado.idea = null;
+      if (await reordenar((ls) => aplicarOrden(ls, orden), () => t(esMio ? 'ordenRecuperado' : 'ordenAplicado'))) {
+        if (esMio) localStorage.removeItem('mi-orden'); else recordar();
+        pintarOrganizar();
+      }
+    },
+    cerrar: cerrarPanel,
+  }));
+  ordenar(vuelo ? { figura: estado.idea, temaDe: estado.propuesta?.temaDe } : null);
+  if (vuelo) escena?.planoGeneral(true);
+}
+
 function pintarFicha(l) {
   mostrarPanel(ficha(l, {
     cambiar: async (parche) => {
       const error = await guardar((ls) => ls.map((x) => (x.id === l.id ? { ...x, ...parche } : x)));
       if (error) avisar(t(error));
     },
+    repisas: agrupar(estado.libros, 'estante', idiomaActual()).map((g) => g.clave).filter(Boolean),
+    cambiarRepisa: (estante) => reubicar(l.id, (ls) => cambiarRepisa(ls, l.id, estante)),
     editar: () => editar(l), cerrar: cerrarPanel, mover: pasarLibro,
   }));
 }
@@ -213,10 +298,12 @@ function pasarLibro(paso) {
 
 function cerrarPanel() {
   if (estado.editando && !dejarEdicion()) return;
-  estado.abierto = null;
+  const organizaba = estado.organizando;
+  Object.assign(estado, { abierto: null, organizando: false, propuesta: null, idea: null });
   panel.hidden = true;
   document.body.classList.remove('con-panel');
   escena?.cerrar();
+  if (organizaba) { ordenar(); escena?.planoGeneral(false); }
 }
 
 let edicion = null;
@@ -232,7 +319,7 @@ function editar(l, esNuevo = false) {
   estado.editando = true;
   let espera;
   edicion = formulario(l, {
-    esNuevo, libros: estado.libros,
+    esNuevo, libros: estado.libros, guardarPortada: api.guardarPortada,
     previsualizar: (borrador) => {
       clearTimeout(espera);
       espera = setTimeout(() => {
@@ -284,6 +371,7 @@ function agregar() {
 addEventListener('keydown', (e) => {
   if (!listo) { escena?.saltar(); return; }
   if (document.querySelector('dialog[open]')) return;
+  if (e.key === 'Escape' && escena?.soltar()) return;
   if (e.key === 'Escape' && !panel.hidden) { if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); buscador.focus(); buscador.select(); return; }
   if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -311,14 +399,15 @@ async function iniciar() {
   ]);
   try {
     escena = crearEscena(document.getElementById('escena'), {
-      alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando) abrir(id); },
-      alCerrar: cerrarPanel,
+      alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando && !estado.organizando) abrir(id); },
+      alCerrar: () => { if (!estado.organizando) cerrarPanel(); },
+      alSoltar: (id, destino) => reubicar(id, (ls) => moverLibro(ls, id, destino)),
       alMover: () => { ayuda.classList.add('vista'); },
       alPasar: (id, x, y) => {
         const l = id && estado.libros.find((b) => b.id === id);
         etiqueta.classList.toggle('visible', !!l);
         if (!l) return;
-        etiqueta.replaceChildren(h('b', {}, l.titulo), l.autor && h('span', {}, l.autor));
+        etiqueta.replaceChildren(h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', l.estante)));
         etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 90)}px)`;
       },
     });

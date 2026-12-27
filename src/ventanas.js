@@ -92,7 +92,7 @@ export function abrirAjustes({ api, avisar, libros, alCambiarIdioma, alCambiarCa
 }
 
 function descargar(libros) {
-  const campos = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'estado', 'estrellas', 'gusto', 'fechaCompra', 'precio', 'descripcion', 'notas'];
+  const campos = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'estado', 'estrellas', 'gusto', 'fechaCompra', 'precio', 'escrito', 'descripcion', 'momento', 'biografia', 'notas'];
   const valor = (l, c) => (c === 'estado' ? (l.estado ? t(`estado_${l.estado}`) : '') : c === 'gusto' ? (l.gusto ? t(l.gusto) : '') : c === 'estrellas' ? l.estrellas || '' : l[c]);
   const url = URL.createObjectURL(new Blob([aCSV([campos.map((c) => t(c)), ...libros.map((l) => campos.map((c) => valor(l, c)))])], { type: 'text/csv;charset=utf-8' }));
   h('a', { href: url, download: `${__NOMBRE__}.csv` }).click();

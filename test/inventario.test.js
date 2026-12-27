@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guardar, leer } from '../electron/almacen.js';
-import { aCSV, agrupar, buscar, buscarRepetido, contraste, gastos, leerPrecio, limpiarInventario, limpiarLibro } from '../src/inventario.js';
+import { aCSV, agrupar, buscar, buscarRepetido, cambiarRepisa, contraste, gastos, leerPrecio, limpiarInventario, limpiarLibro, moverLibro } from '../src/inventario.js';
+import { IDEAS, anioDe, aplicarOrden, observar, proponer } from '../src/organizar.js';
 import { TEXTOS } from '../src/textos.js';
 
 const l = (id, titulo, autor = '', mas = {}) => limpiarLibro({ id, titulo, autor, ...mas });
@@ -92,4 +93,50 @@ test('guardar respalda y no pisa cambios hechos por fuera', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('mover un libro adopta la repisa, el orden y la pila del destino', () => {
+  const inv = [l('a', 'A', '', { estante: '1' }), l('b', 'B', '', { estante: '1' }), l('c', 'C', '', { estante: '2' }), l('p', 'P', '', { estante: '2', posicion: 'centro' })];
+  const ids = (x) => x.map((b) => b.id).join('');
+  const x = moverLibro(inv, 'a', { id: 'c', despues: true, encima: '' });
+  assert.equal(ids(x), 'bcap');
+  assert.equal(x[2].estante, '2');
+  const y = moverLibro(inv, 'a', { id: 'c', despues: false, encima: 'centro' });
+  assert.deepEqual([ids(y), y[2].posicion], ['bcap', 'centro']);
+  assert.equal(moverLibro(inv, 'p', { id: 'b', despues: false, encima: '' }).find((b) => b.id === 'p').posicion, '');
+  assert.equal(ids(cambiarRepisa(inv, 'c', '1')), 'abcp');
+  assert.equal(moverLibro(inv, 'a', { id: 'zz' }), inv);
+});
+
+test('una portada solo puede ser el nombre de un JPG', () => {
+  assert.equal(l('1', 'X', '', { portada: 'foto-001.jpg' }).portada, 'foto-001.jpg');
+  for (const mala of ['../a.jpg', 'a/b.jpg', 'a.svg', 'http://x/a.jpg']) assert.equal(l('1', 'X', '', { portada: mala }).portada, '');
+});
+
+test('entiende años, siglos y fechas antes de Cristo', () => {
+  const casos = { '1984': 1984, 'Hacia 385–370 a. C.': -385, 'Siglos III–I a. C.': -250, 'Hacia los siglos V a. C.–III d. C.': -450, 'Siglos IX–XVIII': 850, 'Hacia el año 58': 58, 'Around 400 BC': -400, '9th century': 850, 'En español, 1999': 1999, '': null };
+  for (const [x, a] of Object.entries(casos)) assert.equal(anioDe(x), a, x);
+});
+
+const librero = Array.from({ length: 60 }, (_, i) => l(`b${i}`, `Título ${i}`, `Autor ${i % 13}`, { estante: `Nivel ${1 + i % 4}`, genero: `G${i % 5}`, escrito: String(1800 + i * 3), posicion: i % 11 === 0 ? 'centro' : i === 7 ? 'atras' : '' }));
+
+test('ninguna idea pierde, repite ni inventa libros, y respeta la fila de atrás', () => {
+  for (const idea of IDEAS) {
+    const p = proponer(librero, idea);
+    if (idea === 'lectura') { assert.equal(p, null); continue; }
+    assert.deepEqual(p.libros.map((x) => x.id).sort(), librero.map((x) => x.id).sort(), idea);
+    const atras = p.libros.find((x) => x.id === 'b7');
+    assert.deepEqual([atras.estante, atras.posicion], ['Nivel 4', 'atras']);
+    assert.ok(p.repisas.every((r) => r.libros.length > 0), idea);
+  }
+  assert.equal(proponer([l('1', 'A'), l('2', 'B')], 'genero'), null);
+});
+
+test('juntar autores los deja en una sola repisa y aplicar se puede deshacer', () => {
+  const p = proponer(librero, 'reunir');
+  assert.equal(observar(p.libros).dispersos.length, 0);
+  assert.ok(observar(librero).dispersos.length > 0);
+  const aplicado = aplicarOrden(librero, p.libros);
+  assert.deepEqual(aplicado, p.libros);
+  assert.deepEqual(aplicarOrden(aplicado, librero), librero);
 });

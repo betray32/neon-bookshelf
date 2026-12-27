@@ -8,7 +8,10 @@
 
 - **Browse** with the mouse wheel, zoom with Ctrl + wheel, drag to move, and turn any book in your hands.
 - **Find** a title, author or topic while typing, even with a typo or a missing accent.
-- **Group** by shelf, category, author, reading status or rating.
+- **Group** by shelf, category, author, reading status or rating, as spines or as front covers.
+- **Rearrange** by dragging a book to another place, pile or shelf. Books hidden behind others get their own back row.
+- **Organize** with previews that fly every book into a new order: by author, category, period or color. Your own order stays saved.
+- **Read** when each book was written, what the author was doing then, and who they were.
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
 - **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer.
 
