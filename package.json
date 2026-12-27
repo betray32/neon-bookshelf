@@ -1,0 +1,74 @@
+{
+  "name": "neon-bookshelf",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "vite build && electron .",
+    "test": "node --test",
+    "dist": "vite build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "three": "^0.188.0",
+    "vite": "^8.4.6"
+  },
+  "productName": "Neon Bookshelf",
+  "description": "A 3D neon bookshelf for your personal library",
+  "author": "betray32",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/betray32/neon-bookshelf.git"
+  },
+  "build": {
+    "appId": "com.betray32.neonbookshelf",
+    "icon": "recursos/icon.png",
+    "directories": {
+      "output": "instaladores",
+      "buildResources": "recursos"
+    },
+    "files": [
+      "dist",
+      "electron",
+      "src/inventario.js",
+      "semilla",
+      "recursos/icon.png",
+      "LICENSE",
+      "LICENSES"
+    ],
+    "artifactName": "Neon-Bookshelf-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.lifestyle",
+      "identity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

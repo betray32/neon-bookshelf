@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { guardar, leer } from '../electron/almacen.js';
+import { aCSV, agrupar, buscar, buscarRepetido, contraste, gastos, leerPrecio, limpiarInventario, limpiarLibro } from '../src/inventario.js';
+import { TEXTOS } from '../src/textos.js';
+
+const l = (id, titulo, autor = '', mas = {}) => limpiarLibro({ id, titulo, autor, ...mas });
+
+test('detecta repetidos aunque cambien tildes o falte el nombre', () => {
+  const inv = [l('1', 'Al faro', 'Virginia Woolf')];
+  assert.ok(buscarRepetido(l('', 'AL FARO', 'Woolf'), inv));
+  assert.ok(!buscarRepetido(l('', 'Al faro', 'Otra Persona'), inv));
+});
+
+test('la búsqueda ignora tildes, tolera errores y ordena por relevancia', () => {
+  const inv = [l('1', 'Ensayos', 'X', { descripcion: 'Sobre Drácula' }), l('2', 'Drácula', 'Bram Stoker'), l('3', 'El gólem', 'Gustav Meyrink')];
+  assert.deepEqual(buscar(inv, 'dracula').map((x) => x.id), ['2', '1']);
+  assert.deepEqual(buscar(inv, 'golen').map((x) => x.id), ['3']);
+  assert.deepEqual(buscar(inv, 'meyrink golem').map((x) => x.id), ['3']);
+  assert.equal(buscar(inv, 'zzz').length, 0);
+  assert.equal(buscar(inv, ' ').length, 3);
+});
+
+test('agrupa y deja lo vacío al final', () => {
+  const inv = [l('1', 'A', '', { estrellas: 0 }), l('2', 'B', '', { estrellas: 3 }), l('3', 'C', '', { estrellas: 5 })];
+  assert.deepEqual(agrupar(inv, 'estrellas').map((g) => g.clave), [5, 3, 0]);
+  assert.deepEqual(agrupar([l('1', 'A'), l('2', 'B', '', { estante: 'Nivel 10' }), l('3', 'C', '', { estante: 'Nivel 2' })], 'estante').map((g) => g.clave), ['Nivel 2', 'Nivel 10', '']);
+});
+
+test('lee precios con y sin decimales', () => {
+  assert.equal(leerPrecio('$12.990', false), 12990);
+  assert.equal(leerPrecio('12990', false), 12990);
+  assert.equal(leerPrecio('12.99', true), 12.99);
+  assert.equal(leerPrecio('1.234,50', true), 1234.5);
+  assert.equal(leerPrecio('', true), null);
+  assert.ok(Number.isNaN(leerPrecio('12.99', false)));
+  assert.ok(Number.isNaN(leerPrecio('-5', true)));
+});
+
+test('suma los gastos del año y avisa los que no tienen precio', () => {
+  const g = gastos([
+    l('1', 'A', '', { fechaCompra: '2026-03-31', precio: 100, genero: 'Novela' }),
+    l('2', 'B', '', { fechaCompra: '2026-03-01', precio: 50, genero: 'Poesía' }),
+    l('3', 'C', '', { fechaCompra: '2026-05-01' }), l('4', 'D', '', { fechaCompra: '2025-05-01', precio: 9 }),
+  ], '2026');
+  assert.equal(g.total, 150);
+  assert.deepEqual(g.meses[2], { total: 150, cantidad: 2 });
+  assert.equal(g.sinPrecio, 1);
+  assert.equal(g.promedio, 75);
+  assert.deepEqual(g.generos[0], ['Novela', 100]);
+});
+
+test('corrige datos inválidos y mantiene legible el lomo', () => {
+  const x = l('1', 'X', '', { estado: 'raro', color: 'rojo', estrellas: 9, fechaCompra: '2026-02-31', precio: -1, grosor: 40 });
+  assert.deepEqual([x.estado, x.estrellas, x.fechaCompra, x.precio], ['', 5, '', null]);
+  assert.ok(contraste(l('1', 'X', '', { color: '#ffffff', tinta: '#fefefe' }).tinta, '#ffffff') > 4.5);
+  assert.deepEqual(limpiarInventario(null).libros, []);
+  assert.equal(new Set(limpiarInventario({ libros: [{ id: 'a', titulo: 'A' }, { id: 'a', titulo: 'B' }] }).libros.map((b) => b.id)).size, 2);
+});
+
+test('CSV escapa comillas y fórmulas', () => {
+  assert.equal(aCSV([['=1+1', 'A "B"', null]]), '\ufeff"\'=1+1","A ""B""",""');
+});
+
+test('español e inglés tienen los mismos textos', () => {
+  assert.deepEqual(Object.keys(TEXTOS.en), Object.keys(TEXTOS.es));
+});
+
+test('la semilla es un inventario válido y completo', async () => {
+  const crudo = JSON.parse(await readFile(new URL('../semilla/inventario.json', import.meta.url), 'utf8'));
+  const { libros } = limpiarInventario(crudo);
+  assert.equal(libros.length, crudo.libros.length);
+  assert.ok(libros.every((x) => x.descripcion));
+});
+
+test('guardar respalda y no pisa cambios hechos por fuera', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'biblioteca-'));
+  const ruta = join(dir, 'datos', 'inventario.json');
+  try {
+    const v0 = await leer(ruta);
+    const v1 = await guardar(ruta, [l('1', 'Uno')], v0.version);
+    await guardar(ruta, [l('1', 'Uno'), l('2', 'Dos')], v1.version);
+    assert.equal(await guardar(ruta, [], v1.version), null);
+    assert.equal((await leer(ruta)).libros.length, 2);
+    assert.equal(JSON.parse(await readFile(ruta.replace('.json', '.anterior.json'), 'utf8')).libros.length, 1);
+    await writeFile(ruta, '{roto');
+    await assert.rejects(guardar(ruta, [], 'x'));
+    assert.equal(await readFile(ruta, 'utf8'), '{roto');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

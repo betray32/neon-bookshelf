@@ -1,0 +1,38 @@
+<p align="center"><img src="src/logo.svg" width="96" alt="Neon Bookshelf logo"></p>
+<h1 align="center">Neon Bookshelf</h1>
+<p align="center">A personal library you can walk through: every book in 3D, on neon shelves.</p>
+
+![Books orbit the logo while loading, fly to their shelves, and one opens to show its details](docs/demo.webp)
+
+## What it does
+
+- **Browse** with the mouse wheel, zoom with Ctrl + wheel, drag to move, and turn any book in your hands.
+- **Find** a title, author or topic while typing, even with a typo or a missing accent.
+- **Group** by shelf, category, author, reading status or rating.
+- **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
+- **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer.
+
+## Install
+
+Download the installer from [Releases](../../releases/latest): `.exe` for Windows, `arm64.dmg` for Apple silicon Macs, `x64.dmg` for Intel Macs.
+
+The installers are not signed with a paid certificate. On Windows choose **More info → Run anyway**. On a Mac, try to open the app once, then go to **System Settings → Privacy & Security → Open Anyway**.
+
+## Your data
+
+Your shelves start empty. Add a book with just its title; everything else is optional. Your inventory stays in `Documents/Neon Bookshelf`. To keep several computers in sync, choose the same OneDrive, iCloud or Dropbox folder in **Settings** on each one.
+
+## Development
+
+```sh
+npm install
+npm start      # build and open the app
+npm test
+npm run dist   # create the installer
+```
+
+Built with Electron, three.js and Vite. Pushing a `v*` tag builds and publishes the installers.
+
+## Feedback and license
+
+Issues and comments are welcome; pull requests are not accepted. All rights reserved: copying, modifying or redistributing this project requires permission. See [LICENSE](LICENSE).

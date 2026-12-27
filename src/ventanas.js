@@ -1,0 +1,100 @@
+import { LISTA_MONEDAS, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { aCSV, aniosDeCompra, gastos } from './inventario.js';
+import { IDIOMAS, elegirIdioma, idiomaActual, t } from './textos.js';
+
+function ventana(titulo, clase, contenido) {
+  const d = h('dialog', { className: clase, 'aria-label': titulo });
+  const cerrar = () => d.close();
+  d.append(h('div', { className: 'ventana-barra' }, h('h2', {}, titulo), h('button', { onclick: cerrar }, t('cerrar'))), contenido(cerrar));
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); });
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+/* ---------- Lista ---------- */
+
+export function abrirLista(obtener, abrir) {
+  const columnas = ['titulo', 'autor', 'genero', 'estante', 'estado', 'estrellas'];
+  let por = 'titulo', sentido = 1;
+  ventana(t('lista'), 'ancha', (cerrar) => {
+    const tabla = h('table');
+    const pintar = () => {
+      const valor = (l) => (por === 'estado' ? t(`estado_${l.estado}`) : l[por]);
+      const filas = [...obtener()].sort((a, b) => sentido * (typeof valor(a) === 'number' ? valor(a) - valor(b) : valor(a).localeCompare(valor(b), idiomaActual(), { numeric: true })));
+      tabla.replaceChildren(
+        h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { scope: 'col', 'aria-sort': c === por ? (sentido > 0 ? 'ascending' : 'descending') : 'none' },
+          h('button', { className: 'texto', 'data-col': c, onclick: () => { sentido = c === por ? -sentido : 1; por = c; pintar(); tabla.querySelector(`[data-col=${c}]`).focus(); } }, t(c), c === por ? (sentido > 0 ? ' ↑' : ' ↓') : ''))))),
+        h('tbody', {}, filas.map((l) => h('tr', {},
+          h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, h('i', { style: { background: l.color } }), l.titulo)),
+          h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, l.estante), h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
+    };
+    pintar();
+    return h('div', { className: 'desliza' }, tabla);
+  });
+}
+
+/* ---------- Gastos ---------- */
+
+export function abrirGastos(libros) {
+  const anios = aniosDeCompra(libros);
+  ventana(t('gastos'), 'media', () => {
+    if (!anios.length) return h('div', { className: 'sin-datos' }, h('h3', {}, t('sinCompras')), h('p', {}, t('sinComprasTexto')));
+    const zona = h('div', { className: 'gastos' });
+    const ver = (anio) => zona.replaceChildren(...panelGastos(libros, anios, anio, ver));
+    ver(anios[0]);
+    return zona;
+  });
+}
+
+function panelGastos(libros, anios, anio, ver) {
+  const g = gastos(libros, anio), dinero = formatoMoneda(idiomaActual()), corto = formatoMoneda(idiomaActual(), true);
+  const meses = g.meses.map((m, i) => ({ ...m, nombre: new Intl.DateTimeFormat(idiomaActual(), { month: 'short' }).format(new Date(2026, i, 1)), largo: new Intl.DateTimeFormat(idiomaActual(), { month: 'long' }).format(new Date(2026, i, 1)) }));
+  const tope = Math.max(...meses.map((m) => m.total), 1), mayor = meses.findIndex((m) => m.total === tope);
+  const globo = h('div', { className: 'globo', role: 'status' });
+  const barras = h('div', { className: 'barras' }, meses.map((m, i) => {
+    const mostrar = () => { globo.textContent = `${m.largo}: ${dinero.format(m.total)}, ${t('libros', m.cantidad)}`; };
+    return h('div', { className: 'mes', tabindex: '0', 'aria-label': `${m.largo}: ${dinero.format(m.total)}, ${t('libros', m.cantidad)}`, onpointerenter: mostrar, onfocus: mostrar, onpointerleave: () => { globo.textContent = ''; }, onblur: () => { globo.textContent = ''; } },
+      h('span', { className: 'valor' }, i === mayor && m.total ? corto.format(m.total) : ''),
+      h('i', { style: { height: `${m.total / tope * 150}px` } }), h('span', {}, m.nombre));
+  }));
+  const topeGenero = g.generos[0]?.[1] || 1;
+  return [
+    h('div', { className: 'cifras' },
+      h('div', { className: 'principal' }, h('label', {}, `${t('gastoAnio')} `, h('select', { onchange: (e) => ver(e.target.value) }, anios.map((a) => h('option', { selected: a === anio }, a)))), h('strong', {}, dinero.format(g.total))),
+      h('div', {}, h('span', {}, t('comprados')), h('strong', {}, String(g.comprados))),
+      h('div', {}, h('span', {}, t('promedio')), h('strong', {}, dinero.format(g.promedio)))),
+    g.sinPrecio ? h('p', { className: 'nota' }, t('faltanPrecios', g.sinPrecio)) : '',
+    h('section', {}, h('div', { className: 'titulo-grafico' }, h('h3', {}, t('porMes')), globo), barras),
+    g.generos.length ? h('section', {}, h('h3', {}, t('porCategoria')), h('div', { className: 'horizontales' }, g.generos.map(([nombre, total]) =>
+      h('div', { className: 'fila' }, h('span', {}, nombre || t('sin_genero')), h('div', {}, h('i', { style: { width: `${total / topeGenero * 100}%` } })), h('span', { className: 'monto' }, dinero.format(total)))))) : '',
+    h('details', {}, h('summary', {}, t('verTabla')), h('table', {}, h('thead', {}, h('tr', {}, [t('mes'), t('comprados'), t('gasto')].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', {}, meses.map((m) => h('tr', {}, h('td', {}, m.largo), h('td', {}, String(m.cantidad)), h('td', {}, dinero.format(m.total))))))),
+  ];
+}
+
+/* ---------- Ajustes ---------- */
+
+export function abrirAjustes({ api, avisar, libros, alCambiarIdioma, alCambiarCarpeta }) {
+  const d = ventana(t('ajustes'), 'chica', () => {
+    const ruta = h('code');
+    api.carpeta().then((r) => { ruta.textContent = r.carpeta ?? ''; });
+    return h('div', { className: 'ajustes' },
+      h('div', { className: 'campo' }, t('idioma'), segmento('idioma', t('idioma'), IDIOMAS.map((i) => [i, { es: 'Español', en: 'English' }[i]]), idiomaActual(), (i) => { elegirIdioma(i); alCambiarIdioma(); d.close(); })),
+      h('label', { className: 'campo' }, t('moneda'), h('select', { onchange: (e) => { localStorage.setItem('moneda', e.target.value); alCambiarIdioma(); } }, LISTA_MONEDAS.map((m) => h('option', { selected: m === moneda() }, m)))),
+      h('div', { className: 'campo' }, t('carpeta'), ruta, h('p', { className: 'nota' }, t('carpetaTexto')),
+        h('div', { className: 'pie' },
+          h('button', { onclick: async () => { const r = await api.elegirCarpeta(); if (r.cancelado) return; if (r.error) { avisar(t(r.error)); return; } d.close(); alCambiarCarpeta(); } }, t('cambiarCarpeta')),
+          h('button', { onclick: async () => { const r = await api.abrirCarpeta(); if (r.error) avisar(t(r.error)); } }, t('abrirCarpeta')))),
+      h('div', { className: 'pie' }, h('button', { onclick: () => descargar(libros()) }, t('descargar'))));
+  });
+}
+
+function descargar(libros) {
+  const campos = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'estado', 'estrellas', 'gusto', 'fechaCompra', 'precio', 'descripcion', 'notas'];
+  const valor = (l, c) => (c === 'estado' ? (l.estado ? t(`estado_${l.estado}`) : '') : c === 'gusto' ? (l.gusto ? t(l.gusto) : '') : c === 'estrellas' ? l.estrellas || '' : l[c]);
+  const url = URL.createObjectURL(new Blob([aCSV([campos.map((c) => t(c)), ...libros.map((l) => campos.map((c) => valor(l, c)))])], { type: 'text/csv;charset=utf-8' }));
+  h('a', { href: url, download: `${__NOMBRE__}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
