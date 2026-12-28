@@ -164,3 +164,22 @@ test('un precio con letras se rechaza en vez de borrar el que había', () => {
   assert.equal(leerPrecio('  ', false), null);
   assert.equal(leerPrecio('$ 12.990', false), 12990);
 });
+
+test('un libro fuera del estante guarda su motivo y lo pierde al volver', async () => {
+  const { motivoDe } = await import('../src/inventario.js');
+  const uno = limpiarLibro({ id: '1', titulo: 'A', estante: '', posicion: 'atras', fuera: 'vender' });
+  assert.equal(uno.fuera, 'vender'); assert.equal(uno.posicion, '');
+  assert.equal(limpiarLibro({ id: '1', titulo: 'A', estante: 'Nivel 1', fuera: 'vender' }).fuera, undefined);
+  assert.equal(limpiarLibro({ id: '1', titulo: 'A', estante: '', fuera: 'otro' }).fuera, undefined);
+  const libros = [uno, limpiarLibro({ id: '2', titulo: 'B', estante: '' }), limpiarLibro({ id: '3', titulo: 'C', estante: 'Nivel 1' })];
+  const claves = agrupar(libros, 'estante').map((g) => g.clave);
+  assert.equal(claves.length, 3); assert.equal(claves[0], 'Nivel 1'); assert.ok(claves.some((c) => motivoDe(c) === 'vender'));
+  const dentro = cambiarRepisa(libros, '1', 'Nivel 1').find((l) => l.id === '1');
+  assert.equal(dentro.estante, 'Nivel 1'); assert.equal(dentro.fuera, undefined);
+  assert.equal(cambiarRepisa(libros, '3', '', 'rotacion').find((l) => l.id === '3').fuera, 'rotacion');
+  // Ninguna idea para organizar lo devuelve al estante.
+  const muchos = [uno, ...Array.from({ length: 24 }, (_, i) => limpiarLibro({ id: `m${i}`, titulo: `T${i}`, autor: `Autor ${i % 5}`, genero: ['Novela', 'Ensayo', 'Poesía'][i % 3], estante: `Nivel ${1 + i % 3}` }))];
+  const ideas = IDEAS.map((i) => proponer(muchos, i)).filter(Boolean);
+  assert.ok(ideas.length);
+  for (const r of ideas) { const l = r.libros.find((x) => x.id === '1'); assert.equal(l.estante, ''); assert.equal(l.fuera, 'vender'); }
+});

@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, net } from 'electron';
 import { leerISBN } from '../src/catalogos.js';
+import { autorLegible, claveEditorial, contarEditoriales, editorialConocida, entreVistas, unir } from '../src/ediciones.js';
 import { FUENTES } from '../src/fuentes.js';
 import { leerFeed } from '../src/rss.js';
 
@@ -16,7 +17,7 @@ const pedir = async (url, tope, espera = 12e3) => {
   for await (const p of r.body) { largo += p.length; if (largo > tope) throw new Error('muy grande'); partes.push(p); }
   return { cuerpo: Buffer.concat(partes), tipo: r.headers.get('content-type') ?? '' };
 };
-const json = async (url) => JSON.parse((await pedir(url, 1e6)).cuerpo.toString('utf8'));
+const json = async (url, espera) => JSON.parse((await pedir(url, 1e6, espera)).cuerpo.toString('utf8'));
 
 /* ---------- Noticias ---------- */
 let guardadas = null, enCurso = null;
@@ -75,22 +76,42 @@ export async function clima({ lat, lon }) {
 }
 
 /* ---------- Libros: Open Library, catálogo abierto y sin cuenta ---------- */
-const primero = (x) => (Array.isArray(x) ? x[0] : x) ?? '';
-export async function buscarLibros(consulta) {
-  const q = String(consulta).trim().slice(0, 120), isbn = leerISBN(q);
+const primero = (x) => (Array.isArray(x) ? x[0] : x) ?? '', PAGINA = 12;
+async function enOpenLibrary(q, isbn, desde) {
   if (isbn) {
     const x = (await json(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`))[`ISBN:${isbn}`];
-    if (!x) return [];
-    return [{ titulo: x.title, autor: (x.authors ?? []).map((a) => a.name).slice(0, 2).join(' y '), editorial: primero(x.publishers)?.name ?? '', anio: String(x.publish_date ?? '').match(/\d{4}/)?.[0] ?? '', isbn, tapa: x.cover?.medium?.match(/\/id\/(\d+)-/)?.[1] ?? '' }];
+    if (!x) return { libros: [], total: 0 };
+    return { total: 1, libros: [{ titulo: x.title, autor: (x.authors ?? []).map((a) => a.name).slice(0, 2).join(' y '), editorial: editorialConocida(primero(x.publishers)?.name), anio: String(x.publish_date ?? '').match(/\d{4}/)?.[0] ?? '', isbn, tapa: x.cover?.medium?.match(/\/id\/(\d+)-/)?.[1] ?? '' }] };
   }
-  const campos = 'title,author_name,first_publish_year,cover_i,editions,editions.title,editions.publisher,editions.isbn,editions.cover_i,editions.publish_date';
-  const { docs = [] } = await json(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8&lang=es&fields=${campos}`);
-  return docs.map((d) => { const e = primero(d.editions?.docs) || {}; return { titulo: e.title ?? d.title, autor: (d.author_name ?? []).slice(0, 2).join(' y '), editorial: primero(e.publisher), anio: String(primero(e.publish_date)).match(/\d{4}/)?.[0] ?? '', primera: d.first_publish_year ?? null, isbn: (e.isbn ?? []).map(leerISBN).find((x) => x.length === 13) ?? '', tapa: String(e.cover_i ?? d.cover_i ?? '') }; }).filter((x) => x.titulo);
+  const campos = 'key,title,author_name,author_alternative_name,cover_i,editions,editions.key,editions.title,editions.publisher,editions.isbn,editions.cover_i,editions.publish_date';
+  const { docs = [], numFound = 0 } = await json(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=${PAGINA}&offset=${desde}&lang=${app.getLocale().slice(0, 2)}&fields=${campos}`, 25e3);
+  const libros = docs.map((d) => { const e = primero(d.editions?.docs) || {}; return { titulo: e.title ?? d.title, autor: autorLegible(d.author_name, d.author_alternative_name), editorial: editorialConocida(primero(e.publisher)), anio: String(primero(e.publish_date)).match(/\d{4}/)?.[0] ?? '', isbn: (e.isbn ?? []).map(leerISBN).find((x) => x.length === 13) ?? '', tapa: String(e.cover_i ?? d.cover_i ?? '') }; }).filter((x) => x.titulo);
+  return { libros, total: numFound };
+}
+// Lo encontrado se guarda en este computador, para buscarlo también sin conexión.
+const VISTAS = 5000, archivoVistas = () => join(app.getPath('userData'), 'ediciones.json');
+let vistas = null, escribiendo = Promise.resolve();
+const leerVistas = async () => { vistas ??= await readFile(archivoVistas(), 'utf8').then(JSON.parse).then((x) => (Array.isArray(x) ? x : [])).catch(() => []); return vistas; };
+async function recordar(libros) {
+  if (!libros.length) return;
+  vistas = unir(libros, await leerVistas()).slice(0, VISTAS);
+  escribiendo = escribiendo.then(() => writeFile(archivoVistas(), JSON.stringify(vistas))).catch(console.error);
+}
+/** Sin conexión devuelve lo ya encontrado antes. Las editoriales salen de los propios resultados. */
+export async function buscarLibros(consulta, { desde = 0, editoriales = [] } = {}) {
+  const q = String(consulta).trim().slice(0, 120), isbn = leerISBN(q), inicio = Math.min(2000, Math.max(0, Math.trunc(Number(desde)) || 0));
+  const filtro = new Set((Array.isArray(editoriales) ? editoriales : []).slice(0, 12).map((e) => claveEditorial(String(e).slice(0, 120))));
+  const r = await enOpenLibrary(q, isbn, inicio).catch((e) => { console.error(e); return null; });
+  if (!r) { const libros = inicio ? [] : entreVistas(await leerVistas(), q); return { libros, total: libros.length, sigue: null, editoriales: [], sinRed: true }; }
+  const libros = unir(r.libros);
+  await recordar(libros);
+  const sigue = !isbn && inicio + PAGINA < Math.min(r.total, 2000) ? inicio + PAGINA : null, elegidos = filtro.size ? libros.filter((x) => filtro.has(claveEditorial(x.editorial))) : libros;
+  return { libros: elegidos, total: filtro.size ? elegidos.length : r.total, sigue, editoriales: contarEditoriales(libros) };
 }
 export async function tapa(id) {
   if (!/^\d{1,12}$/.test(id)) return null;
   const { cuerpo, tipo } = await pedir(`https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`, 4e6);
-  return /^image\/(jpeg|png)/.test(tipo) ? { cuerpo, tipo } : null;
+  return /^image\/(jpeg|png|webp)/.test(tipo) ? { cuerpo, tipo } : null;
 }
 
 /* ---------- Radios: directorio abierto radio-browser.info ---------- */

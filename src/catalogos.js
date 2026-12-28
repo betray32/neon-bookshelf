@@ -12,10 +12,27 @@ export const BUSCADORES = [
   b('goodreads', 'Goodreads', 'https://www.goodreads.com/search?q='),
   b('openlibrary', 'Open Library', 'https://openlibrary.org/search?q='),
 ];
+/** Para leer más sobre un autor o un libro. */
+export const REFERENCIAS = [
+  b('wikipedia', 'Wikipedia', 'https://es.wikipedia.org/w/index.php?search='),
+  b('wikipedia-en', 'Wikipedia', 'https://en.wikipedia.org/w/index.php?search='),
+  b('autor-openlibrary', 'Open Library', 'https://openlibrary.org/search/authors?q='),
+  b('archivo', 'Internet Archive', 'https://archive.org/search?query='),
+  b('gutenberg', 'Proyecto Gutenberg', 'https://www.gutenberg.org/ebooks/search/?query='),
+];
+const de = (id) => [...BUSCADORES, ...REFERENCIAS].find((x) => x.id === id);
+const wiki = (ingles) => de(ingles ? 'wikipedia-en' : 'wikipedia');
+/** Páginas sobre un autor. Las obras libres de derechos solo se ofrecen si murió hace más de 70 años. */
+export function sobreAutor({ nombre, muere = null }, { ingles = false, hoy = new Date().getFullYear() } = {}) {
+  const libre = muere != null && hoy - muere > 70, plano = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return [[wiki(ingles), nombre], [de('goodreads'), nombre], [de('autor-openlibrary'), nombre], ...(libre ? [[de('gutenberg'), plano], [de('archivo'), plano]] : [])].map(([x, q]) => ({ nombre: x.nombre, url: x.url(q) }));
+}
+/** Páginas sobre un libro que ya se tiene. */
+export const sobreLibro = ({ titulo, autor }, { ingles = false } = {}) => [wiki(ingles), de('goodreads'), de('google'), de('openlibrary')].map((x) => ({ nombre: x.nombre, url: x.url([titulo, autor].filter(Boolean).join(' ').slice(0, 200)) }));
 const DE_CHILE = ['buscalibre', 'antartica', 'trayecto', 'catalonia', 'queleo', 'ulises'];
 export const buscadoresPara = (region) => (region === 'CL' ? BUSCADORES : BUSCADORES.filter((x) => !DE_CHILE.includes(x.id)));
 /** Solo se abren búsquedas en estas páginas. */
-export const esBusqueda = (url) => typeof url === 'string' && url.length < 700 && BUSCADORES.some((x) => url.startsWith(x.url('')) && !url.slice(x.url('').length).match(/[\s&#]/));
+export const esBusqueda = (url) => typeof url === 'string' && url.length < 700 && [...BUSCADORES, ...REFERENCIAS].some((x) => url.startsWith(x.url('')) && !url.slice(x.url('').length).match(/[\s&#]/));
 
 /** Deja solo un ISBN válido de 10 o 13 dígitos, o vacío. */
 export function leerISBN(s) {

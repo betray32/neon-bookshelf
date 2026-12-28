@@ -1,6 +1,6 @@
 import { reunir } from './autores.js';
 import { animo, cielo, icono, luna } from './clima.js';
-import { conservarFoco, h } from './dom.js';
+import { conservarFoco, espera as enEspera, h } from './dom.js';
 import { semilla } from './inventario.js';
 import { pintarPaisaje } from './paisajes.js';
 import { paisDe, vidaDe } from './panel-autores.js';
@@ -70,7 +70,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
     e.preventDefault();
     const q = campoRadio.value.trim();
     if (q.length < 2) { hallazgos.replaceChildren(); return; }
-    hallazgos.replaceChildren(h('p', { className: 'nota' }, di('Buscando…', 'Searching…')));
+    hallazgos.replaceChildren(enEspera(di('Buscando…', 'Searching…'), true));
     const r = await api.buscarRadios(q);
     hallazgos.replaceChildren(...(Array.isArray(r) && r.length ? r.map((x) => h('div', { className: 'e-fila' }, h('button', { className: 'texto', onclick: () => { const nueva = { nombre: x.nombre, es: x.detalle, en: x.detalle, url: x.url }; radio.guardar(nueva); hallazgos.replaceChildren(); campoRadio.value = ''; radio.tocar(nueva); } }, h('b', {}, x.nombre), h('span', {}, x.detalle)))) : [h('p', { className: 'nota' }, r?.error ? di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.') : di('Ninguna radio con ese nombre.', 'No station by that name.'))]));
   } }, campoRadio, h('button', { type: 'submit' }, di('Buscar', 'Search'))), hallazgos, listaRadios);

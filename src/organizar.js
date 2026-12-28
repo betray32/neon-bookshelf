@@ -33,7 +33,7 @@ const TONOS = ['claro', 'amarillo', 'rojo', 'morado', 'azul', 'verde', 'negro'];
 
 /** Repisas con nombre, sus libros a la vista y el ancho que hoy ocupa la más llena. Lo guardado atrás no se toca. */
 function leerLibrero(libros, idioma) {
-  const vista = libros.filter((l) => l.posicion !== 'atras'), repisas = agrupar(libros.filter((l) => l.estante), 'estante', idioma).map((g) => g.clave);
+  const vista = libros.filter((l) => l.posicion !== 'atras' && !l.fuera), repisas = agrupar(libros.filter((l) => l.estante), 'estante', idioma).map((g) => g.clave);
   const deRepisa = (r) => vista.filter((l) => l.estante === r);
   return { vista, repisas, deRepisa, ancho: Math.max(0, ...repisas.map((r) => suma(deRepisa(r).filter((l) => !l.posicion)))) };
 }
@@ -115,7 +115,7 @@ export function proponer(libros, idea, idioma = 'es') {
       color: (a, b) => TONOS.indexOf(tono(a)[0]) - TONOS.indexOf(tono(b)[0]) || tono(a)[1] - tono(b)[1],
       lectura: (a, b) => ['leyendo', 'pendiente', '', 'leido'].indexOf(a.estado) - ['leyendo', 'pendiente', '', 'leido'].indexOf(b.estado),
     }[idea];
-    nuevos = [...repartir(base.sort(por), repisas, clave).flatMap((ls, i) => acomodar(ls, repisas[i], ancho)), ...libros.filter((l) => l.posicion === 'atras')];
+    nuevos = [...repartir(base.sort(por), repisas, clave).flatMap((ls, i) => acomodar(ls, repisas[i], ancho)), ...libros.filter((l) => l.posicion === 'atras' || l.fuera)];
   }
   return resumir(libros, nuevos, clave, idioma);
 }

@@ -117,7 +117,7 @@ export function crearLibro(l, anisotropia, conTapa = false) {
     ctx.save(); ctx.translate(W - c, 0); ctx.scale(c / Math.round(FONDO / alto * 1400), H / 1400);
     dibujarTapa(ctx, l, s, 0, Math.round(FONDO / alto * 1400), 1400);
     ctx.restore();
-    cargarPortada(l, (img) => { ponerPortada(ctx, l, img, W - c, c, H, FONDO / alto); mapa.needsUpdate = true; });
+    cargarPortada(l, (img) => { ponerPortada(ctx, l, img, W - c, c, H, FONDO / alto); ajustarFondo(malla, img, FONDO / alto); mapa.needsUpdate = true; });
   }
   const malla = new THREE.Mesh(
     geometria(grosor, alto, { lomo: [0, w / W], tapa: conTapa ? [(w + franja * 2) / W, 1] : liso, contratapa: liso, tinte: liso, paginas: [(w + franja + 8) / W, (w + franja + 18) / W] }),
@@ -129,20 +129,25 @@ export function crearLibro(l, anisotropia, conTapa = false) {
 /** Versión grande para la ficha, con tapa ilustrada y la descripción en la contratapa. */
 export function crearDetalle(l, anisotropia) {
   const { grosor, alto, s } = medidas(l);
-  const H = 1400, k = H / alto, w = Math.round(grosor * k), c = Math.round(FONDO * k), franja = 60;
+  const H = 1400, fino = 1800 / H, k = H / alto, w = Math.round(grosor * k), c = Math.round(FONDO * k), franja = 60;
   const lienzo = document.createElement('canvas');
-  lienzo.width = w + c * 2 + franja * 2; lienzo.height = H;
+  const W = w + c * 2 + franja * 2;
+  lienzo.width = Math.round(W * fino); lienzo.height = H * fino;
   const ctx = lienzo.getContext('2d');
+  ctx.scale(lienzo.width / W, fino); // se dibuja en medidas de 1400 y queda con más puntos
   dibujarLomo(ctx, l, s, 0, w, H);
   dibujarTapa(ctx, l, s, w, c, H);
   dibujarContratapa(ctx, l, s, w + c, c, H);
   ctx.fillStyle = l.color; ctx.fillRect(w + c * 2, 0, franja, H);
   dibujarPaginas(ctx, w + c * 2 + franja, franja, H);
-  const W = lienzo.width, mapa = textura(lienzo, anisotropia);
-  cargarPortada(l, (img) => { ponerPortada(ctx, l, img, w, c, H, c / H); mapa.needsUpdate = true; });
-  return new THREE.Mesh(
+  const mapa = textura(lienzo, anisotropia);
+  cargarPortada(l, (img) => { ponerPortada(ctx, l, img, w, c, H, c / H); ajustarFondo(malla, img, c / H); mapa.needsUpdate = true; });
+  const malla = new THREE.Mesh(
     geometria(grosor, alto, { lomo: [0, w / W], tapa: [w / W, (w + c) / W], contratapa: [(w + c) / W, (w + c * 2) / W], tinte: [(w + c * 2 + 20) / W, (w + c * 2 + 40) / W], paginas: [(w + c * 2 + franja + 6) / W, (W - 6) / W] }),
     material(mapa));
+  // Algo de luz propia: de cerca, los blancos de la portada se ven blancos y no grises.
+  Object.assign(malla.material, { emissiveMap: mapa, emissive: new THREE.Color('#fff'), emissiveIntensity: .3 });
+  return malla;
 }
 
 function cargarPortada(l, lista) {
@@ -152,11 +157,19 @@ function cargarPortada(l, lista) {
   img.src = `/portadas/${l.portada}`;
 }
 
-/** La portada real llena la tapa, de proporción `forma`; si es muy ancha o muy angosta, se muestra entera sobre el color del libro. */
+const ANGOSTO = .72;
+/** Un libro angosto lo es de verdad: se le acorta la tapa hasta la proporción de su portada, sin mover el lomo. */
+function ajustarFondo(malla, img, forma) {
+  const e = Math.max(ANGOSTO, Math.min(1, (img.width / img.height) / forma));
+  if (e < 1) malla.geometry.translate(0, 0, -FONDO / 2).scale(1, 1, e).translate(0, 0, FONDO / 2);
+}
+
+/** La portada real llena la tapa, de proporción `forma`; si es demasiado ancha o angosta, se muestra entera sobre el color del libro. */
 function ponerPortada(ctx, l, img, x, w, h, forma) {
   const estira = (img.width / img.height) / forma;
   ctx.fillStyle = l.color; ctx.fillRect(x, 0, w, h);
-  if (estira > .82 && estira < 1.18) ctx.drawImage(img, x, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
+  if (estira > ANGOSTO && estira < 1.18) ctx.drawImage(img, x, 0, w, h);
   else {
     const a = w * Math.min(1, estira), b = h * Math.min(1, 1 / estira);
     ctx.drawImage(img, x + (w - a) / 2, (h - b) / 2, a, b);

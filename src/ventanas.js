@@ -5,7 +5,7 @@ import { panelJuegos } from './juegos/vistas.js';
 import { panelNoticias } from './noticias.js';
 import { panelAutores } from './panel-autores.js';
 import { panelParaTi } from './parati.js';
-import { IDIOMAS, elegirIdioma, idiomaActual, t } from './textos.js';
+import { IDIOMAS, di, elegirIdioma, idiomaActual, lugarDe, t } from './textos.js';
 
 function ventana(titulo, clase, contenido) {
   const d = h('dialog', { className: clase, 'aria-label': titulo, tabindex: '-1' });
@@ -27,14 +27,14 @@ export function abrirLista(obtener, abrir) {
   ventana(t('lista'), 'ancha', (cerrar) => {
     const tabla = h('table');
     const pintar = () => {
-      const valor = (l) => (por === 'estado' ? t(`estado_${l.estado}`) : l[por]);
+      const valor = (l) => (por === 'estado' ? t(`estado_${l.estado}`) : por === 'estante' ? lugarDe(l) : l[por]);
       const filas = [...obtener()].sort((a, b) => sentido * (typeof valor(a) === 'number' ? valor(a) - valor(b) : valor(a).localeCompare(valor(b), idiomaActual(), { numeric: true })));
       tabla.replaceChildren(
         h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { scope: 'col', 'aria-sort': c === por ? (sentido > 0 ? 'ascending' : 'descending') : 'none' },
           h('button', { className: 'texto', 'data-col': c, onclick: () => { sentido = c === por ? -sentido : 1; por = c; pintar(); tabla.querySelector(`[data-col=${c}]`).focus(); } }, t(c), c === por ? (sentido > 0 ? ' ↑' : ' ↓') : ''))))),
         h('tbody', {}, filas.map((l) => h('tr', {},
           h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, h('i', { style: { background: l.color } }), l.titulo)),
-          h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, l.estante), h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
+          h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, lugarDe(l)), h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
     };
     pintar();
     return h('div', { className: 'desliza' }, tabla);
@@ -82,7 +82,7 @@ function panelGastos(libros, anios, anio, ver) {
 
 /* ---------- Secciones ---------- */
 
-const enlazar = (api, avisar) => async (url) => { const r = await api.abrirEnlace(url); if (r?.error) avisar(t('d_sinEnlace')); };
+export const enlazar = (api, avisar) => async (url) => { const r = await api.abrirEnlace(url); if (r?.error) avisar(t('d_sinEnlace')); };
 
 export function abrirDescubrir({ api, avisar, libros, cambiar, abrirAutor, agregar, alCerrar }) {
   ventana(t('descubrir'), 'descubrir', (cerrar) => h('div', { className: 'd-zona d-parati' }, panelParaTi({ libros, cambiar, abrirEnlace: enlazar(api, avisar), abrirAutor: (a) => { cerrar(); abrirAutor(a); }, agregar: (d) => { cerrar(); agregar(d); } }))).addEventListener('close', alCerrar);
@@ -104,12 +104,13 @@ export function abrirJuegos({ libros, alCerrar }) {
 
 /* ---------- Ajustes ---------- */
 
-export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiarGraficos, alDetectarGraficos, alCambiarIdioma, alCambiarCarpeta }) {
+export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiarGraficos, alDetectarGraficos, mueble, alCambiarMueble, alCambiarIdioma, alCambiarCarpeta }) {
   const d = ventana(t('ajustes'), 'chica', () => {
     const ruta = h('code');
     api.carpeta().then((r) => { ruta.textContent = r.carpeta ?? ''; });
     return h('div', { className: 'ajustes' },
       h('div', { className: 'campo' }, t('idioma'), segmento('idioma', t('idioma'), IDIOMAS.map((i) => [i, { es: 'Español', en: 'English' }[i]]), idiomaActual(), (i) => { elegirIdioma(i); alCambiarIdioma(); d.close(); })),
+      h('div', { className: 'campo' }, di('Librero', 'Bookcase'), segmento('mueble', di('Librero', 'Bookcase'), [['neon', di('Neón', 'Neon')], ['claro', di('Blanco', 'White')]], mueble, (m) => { alCambiarMueble(m); d.close(); }), h('p', { className: 'nota' }, di('El blanco tiene dos puertas de vidrio; se ven abiertas en Lomos. Tus libros quedan en el mismo orden.', 'The white one has two glass doors, shown open in Spines. Your books keep their order.'))),
       h('div', { className: 'campo' }, t('graficos'), segmento('graficos', t('graficos'), niveles.map((n) => [n, t(`graficos_${n}`)]), graficos, (n) => { alCambiarGraficos(n); d.close(); }), h('p', { className: 'nota' }, t('graficosTexto')),
         h('div', { className: 'pie' }, h('button', { 'data-foco': 'detectar', onclick: () => { d.close(); alDetectarGraficos(); } }, t('detectar')))),
       h('label', { className: 'campo' }, t('moneda'), h('select', { onchange: (e) => { localStorage.setItem('moneda', e.target.value); alCambiarIdioma(); } }, LISTA_MONEDAS.map((m) => h('option', { selected: m === moneda() }, m)))),
@@ -123,7 +124,7 @@ export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiar
 
 function descargar(libros) {
   const campos = ['titulo', 'autor', 'editorial', 'anio', 'genero', 'estante', 'estado', 'estrellas', 'gusto', 'fechaCompra', 'precio', 'escrito', 'descripcion', 'momento', 'biografia', 'notas'];
-  const valor = (l, c) => (c === 'estado' ? (l.estado ? t(`estado_${l.estado}`) : '') : c === 'gusto' ? (l.gusto ? t(l.gusto) : '') : c === 'estrellas' ? l.estrellas || '' : l[c]);
+  const valor = (l, c) => (c === 'estado' ? (l.estado ? t(`estado_${l.estado}`) : '') : c === 'gusto' ? (l.gusto ? t(l.gusto) : '') : c === 'estrellas' ? l.estrellas || '' : c === 'estante' ? lugarDe(l) : l[c]);
   const url = URL.createObjectURL(new Blob([aCSV([campos.map((c) => t(c)), ...libros.map((l) => campos.map((c) => valor(l, c)))])], { type: 'text/csv;charset=utf-8' }));
   h('a', { href: url, download: `${__NOMBRE__}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);

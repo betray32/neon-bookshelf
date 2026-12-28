@@ -119,6 +119,8 @@ responder('carpeta:elegir', async () => {
   return { carpeta };
 });
 
+let saliendo = false;
+app.on('before-quit', () => { saliendo = true; });
 function abrirVentana() {
   ventana = new BrowserWindow({
     width: 1440, height: 900, minWidth: 900, minHeight: 620, show: false,
@@ -126,6 +128,14 @@ function abrirVentana() {
     webPreferences: { preload: join(RAIZ, 'electron', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, additionalArguments: [`--region=${propios.region ?? app.getLocaleCountryCode()}`] },
   });
   ventana.once('ready-to-show', () => { if (!process.env.BIBLIOTECA_PRUEBA) ventana.maximize(); ventana.show(); });
+  // Antes de cerrar, la app guarda lo que se estaba escribiendo. Si no contesta en 2 segundos, se cierra igual.
+  const esta = ventana;
+  let lista = false, esperando = null;
+  const oir = (canal, fn) => { const f = (e, ...a) => { if (e.sender === esta.webContents) fn(...a); }; ipcMain.on(canal, f); esta.once('closed', () => ipcMain.off(canal, f)); };
+  const cerrar = async () => { clearTimeout(esperando); await Promise.race([cola, new Promise((r) => { setTimeout(r, 2000); })]); lista = true; if (saliendo) app.quit(); else if (!esta.isDestroyed()) esta.close(); };
+  oir('app:pregunta', () => clearTimeout(esperando));
+  oir('app:cerrada', (si) => { clearTimeout(esperando); esperando = null; if (si) cerrar(); else saliendo = false; });
+  esta.on('close', (e) => { if (lista || esta.webContents.isCrashed()) return; e.preventDefault(); if (esperando) return; esperando = setTimeout(cerrar, 2000); esta.webContents.send('app:cerrar'); });
   ventana.on('closed', () => { ventana = null; });
   ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   ventana.webContents.on('will-navigate', (e) => e.preventDefault());

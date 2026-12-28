@@ -38,6 +38,7 @@
       "src/fuentes.js",
       "src/rss.js",
       "src/catalogos.js",
+      "src/ediciones.js",
       "semilla",
       "recursos/icon.png",
       "LICENSE",

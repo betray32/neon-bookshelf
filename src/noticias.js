@@ -1,9 +1,9 @@
-import { h, segmento } from './dom.js';
+import { espera, h, segmento } from './dom.js';
 import { FUENTES, TIPOS, autoresEn, hablaDeLibros } from './fuentes.js';
 import { di, local, t } from './textos.js';
 
 const DIA = 864e5;
-const cuando = (iso) => { if (!iso) return ''; const d = Math.floor((Date.now() - new Date(iso)) / DIA); return d <= 0 ? di('hoy', 'today') : d === 1 ? di('ayer', 'yesterday') : d < 7 ? di(`hace ${d} días`, `${d} days ago`) : new Date(iso).toLocaleDateString(local(), { day: 'numeric', month: 'long', year: d > 300 ? 'numeric' : undefined }); };
+const cuando = (iso) => { if (!iso) return ''; const dia = (x) => new Date(x).setHours(0, 0, 0, 0), d = Math.round((dia(Date.now()) - dia(iso)) / DIA); return d <= 0 ? di('hoy', 'today') : d === 1 ? di('ayer', 'yesterday') : d < 7 ? di(`hace ${d} días`, `${d} days ago`) : new Date(iso).toLocaleDateString(local(), { day: 'numeric', month: 'long', year: d > 300 ? 'numeric' : undefined }); };
 
 export function panelNoticias({ api, libros, avisar, tambien = [] }) {
   const zona = h('div', { className: 'n-zona' }), autores = [...new Set([...libros.map((l) => l.autor), ...tambien])].filter((a) => a && !/^(an[oó]nimo|varios)/i.test(a));
@@ -11,7 +11,7 @@ export function panelNoticias({ api, libros, avisar, tambien = [] }) {
   let datos = null, tipo = 'todas', pais = '', q = '', solo = localStorage.getItem('noticias-mezcla') !== 'si', cuantas = 30;
   const abrir = async (url) => { const r = await api.abrirEnlace(url); if (r?.error) avisar(t('n_sinEnlace')); };
   const cargar = async (forzar) => {
-    zona.replaceChildren(h('p', { className: 'n-espera', role: 'status' }, forzar || !datos ? di('Leyendo editoriales, revistas y blogs…', 'Reading publishers, magazines and blogs…') : ''));
+    zona.replaceChildren(espera(di('Leyendo editoriales, revistas y blogs…', 'Reading publishers, magazines and blogs…')));
     const r = await api.noticias(forzar);
     if (r?.error || !r?.noticias.length) { zona.replaceChildren(h('div', { className: 'n-espera' }, h('p', {}, di('No se pudieron leer las noticias. Revisa tu conexión.', 'The news could not be loaded. Check your connection.')), h('button', { onclick: () => cargar(true) }, di('Intentar de nuevo', 'Try again')))); return; }
     // Una misma noticia puede venir dos veces; lo muy antiguo no es noticia.

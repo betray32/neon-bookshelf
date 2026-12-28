@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as A from '../src/juegos/ajedrez.js';
 import * as D from '../src/juegos/damas.js';
+import { GUIAS, enPeligro, motivos, recorrer } from '../src/juegos/guia.js';
 import { CAMPOS, destapar, minar, mazo, pagar, sumar, vecinas } from '../src/juegos/reglas.js';
 
 const contar = (e, n) => (n === 0 ? 1 : A.jugadas(e).reduce((s, j) => s + contar(A.mover(e, j), n - 1), 0));
@@ -54,4 +55,23 @@ test('blackjack: ases, pagos y mazo', () => {
   assert.equal(paga(['K', 'Q', '5'], ['K', '6', 'K']), 0);
   assert.equal(paga(['K', '8'], ['K', '8']), 10);
   assert.equal(paga(['7', '7', '7'], ['A', 'K']), 0);
+});
+
+test('ajedrez: las mini guías usan jugadas legales y sus mates son mates', () => {
+  for (const g of GUIAS) for (const { paso, e, destinos } of recorrer(g)) {
+    assert.ok(paso.es && paso.en, g.id);
+    if (paso.mueve) assert.equal(A.final(e) === 'mate', !!paso.mate, `${g.id} ${paso.mueve}`);
+    if (paso.mira) assert.equal(destinos.length > 0, g.id === 'piezas', `${g.id} ${paso.mira}`);
+  }
+  assert.ok(GUIAS.some((g) => g.pasos.some((x) => x.mate)));
+});
+test('ajedrez: la pista explica por qué conviene la jugada', () => {
+  const ids = (fen, de, a) => { const e = A.leerFen(fen); return motivos(e, A.jugadas(e).find((j) => A.nombre(j.de) === de && A.nombre(j.a) === a)).map((x) => x.id); };
+  assert.deepEqual(ids('6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1', 'a1', 'a8'), ['mate']);
+  assert.deepEqual(ids('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1', 'e4', 'd5'), ['gratis', 'centro']);
+  assert.deepEqual(ids(A.INICIO, 'e2', 'e4'), ['centro']);
+  assert.deepEqual(ids(A.INICIO, 'g1', 'f3'), ['desarrollo']);
+  assert.deepEqual(ids(A.INICIO, 'a2', 'a3'), ['mejora']);
+  assert.equal(ids('4k3/8/8/3r4/8/8/3N4/7K w - - 0 1', 'd2', 'f3')[0], 'salva');
+  assert.deepEqual(enPeligro(A.leerFen('4k3/8/8/3r4/8/8/3N4/7K w - - 0 1'), true).map(A.nombre), ['d2']);
 });

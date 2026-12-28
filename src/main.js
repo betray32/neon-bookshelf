@@ -1,17 +1,19 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './estilos.css';
-import { h, segmento } from './dom.js';
+import { preguntar } from './preguntar.js';
+import { h, segmento, ventanaDeArriba } from './dom.js';
 import { crearEscena, NEONES, NIVELES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
-import { AGRUPACIONES, agrupar, buscar, cambiarRepisa, moverLibro, porAutor, semilla } from './inventario.js';
+import { motivoDe, AGRUPACIONES, agrupar, buscar, cambiarRepisa, fusionar, moverLibro, porAutor, semilla } from './inventario.js';
 import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
 import { panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
 import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
 import { radio } from './radio.js';
-import { abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
-import { di, elegirIdioma, idiomaActual, idiomaInicial, t } from './textos.js';
+import { enlazar, abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
+import { flechaArriba, volverArriba } from './arriba.js';
+import { di, elegirIdioma, idiomaActual, idiomaInicial, lugarDe, t } from './textos.js';
 
 const api = window.biblioteca;
 const app = document.getElementById('app');
@@ -21,6 +23,8 @@ const VISTAS = { portadas: 'genero', lomos: 'estante' };
 const graficosElegidos = () => [localStorage.getItem('graficos')].find((n) => NIVELES.includes(n));
 // Mientras no se conozca el equipo se usa lo más liviano.
 const graficos = () => graficosElegidos() ?? 'fluida';
+const mueble = () => (localStorage.getItem('mueble') === 'claro' ? 'claro' : 'neon');
+function usarMueble(m) { localStorage.setItem('mueble', m); document.body.classList.toggle('con-claro', m === 'claro'); escena?.mueble(m); ordenar(); }
 function usarGraficos(n) {
   localStorage.setItem('graficos', n);
   document.body.classList.toggle('fluida', n === 'fluida');
@@ -51,7 +55,7 @@ function recibir(r) {
 }
 
 /** Aplica `cambio` sobre los libros actuales y guarda. Devuelve la clave del error, o null si resultó. */
-async function guardar(cambio) {
+async function guardar(cambio, callado = false) {
   while (guardando) await guardando;
   let soltarTurno;
   guardando = new Promise((r) => { soltarTurno = r; });
@@ -66,14 +70,16 @@ async function guardar(cambio) {
     guardando = false;
     soltarTurno();
   }
-  refrescar();
+  if (!callado || error) refrescar();
   return error;
 }
 
 async function releer() {
   if (guardando || !listo) return;
   const antes = estado.version;
-  const error = recibir(await api.leer());
+  const r = await api.leer();
+  if (guardando || estado.version !== antes) return; // se guardó algo entretanto: esta lectura ya es vieja
+  const error = recibir(r);
   if (error) avisar(t(error));
   else if (antes !== estado.version) refrescar();
 }
@@ -84,9 +90,11 @@ const avisos = h('div', { className: 'avisos', role: 'status', popover: 'manual'
 function avisar(mensaje, accion) {
   const el = h('div', { className: 'toast' }, h('span', {}, mensaje),
     accion && h('button', { onclick: () => { el.remove(); accion.hacer(); } }, accion.nombre));
-  avisos.replaceChildren(el);
-  // Como popover queda sobre las ventanas abiertas.
   if (avisos.matches(':popover-open')) avisos.hidePopover();
+  avisos.replaceChildren(el);
+  // Como popover queda sobre las ventanas; dentro de la de más arriba, además se puede tocar.
+  const donde = ventanaDeArriba();
+  if (avisos.parentElement !== donde) donde.append(avisos);
   avisos.showPopover();
   setTimeout(() => { el.remove(); if (!avisos.children.length && avisos.matches(':popover-open')) avisos.hidePopover(); }, accion ? 9000 : 4500);
 }
@@ -96,21 +104,28 @@ function avisar(mensaje, accion) {
 const nombreGrupo = (clave, por) => {
   if (por === 'estado') return t(`estado_${clave}`);
   if (por === 'estrellas') return clave ? t('estrella', clave) : t('sinEstrellas');
-  return clave || t(`sin_${por}`);
+  const motivo = motivoDe(clave);
+  return motivo ? t(`fuera_${motivo}`) : clave || t(`sin_${por}`);
 };
 
-function ordenar(vuelo = null) {
+const detras = new Set(); // repisas que muestran su fila de atrás
+function ordenar(vuelo = null, quedar = false) {
   // Al organizar se muestra siempre el librero, con la idea elegida o como está hoy.
   const { vista, por, q, libros } = estado.organizando ? { vista: 'lomos', por: 'estante', q: '', libros: estado.propuesta?.libros ?? estado.libros } : estado;
   const colores = new Map(agrupar(estado.libros, por, idiomaActual()).map((g, i) => [g.clave, NEONES[i % NEONES.length]]));
   const buscando = !!q.trim(), hallados = buscar(libros, q);
   const comoEnCasa = vista === 'lomos' && por === 'estante' && !buscando;
   const repisas = agrupar(buscando || por === 'estante' ? hallados : porAutor(hallados, idiomaActual()), por, idiomaActual());
-  // La fila de atrás se muestra como una repisa propia, justo debajo de la que la tapa.
-  const grupos = !comoEnCasa ? repisas : repisas.flatMap((g) => [false, true].map((atras) => ({ ...g, atras, libros: g.libros.filter((l) => (l.posicion === 'atras') === atras) }))).filter((g) => g.libros.length);
-  visibles = grupos.flatMap((g) => g.libros);
-  escena?.ordenar(grupos.map((g) => ({ nombre: g.atras ? t('filaAtras', nombreGrupo(g.clave, por)) : nombreGrupo(g.clave, por), color: colores.get(g.clave), libros: g.libros })), {
-    filaPropia: comoEnCasa && visibles.length / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo,
+  const abierto = estado.libros.find((l) => l.id === estado.abierto);
+  if (abierto) detras[abierto.posicion === 'atras' ? 'add' : 'delete'](abierto.estante); // el libro abierto siempre está a la vista
+  // Se ve una fila por repisa, como en casa; la pestaña trae la otra. Al organizar se ven las dos, la de atrás debajo.
+  const grupos = !comoEnCasa ? repisas : !estado.organizando ? repisas.map((g) => {
+    const [delante, atras] = [false, true].map((si) => g.libros.filter((l) => (l.posicion === 'atras') === si)), verAtras = !delante.length || (atras.length > 0 && detras.has(g.clave));
+    return { ...g, atras: verAtras, libros: verAtras ? atras : delante, ocultos: verAtras ? delante : atras };
+  }) : repisas.flatMap((g) => [false, true].map((atras) => ({ ...g, atras, libros: g.libros.filter((l) => (l.posicion === 'atras') === atras) }))).filter((g) => g.libros.length);
+  visibles = grupos.flatMap((g) => (g.ocultos?.length && g.atras ? [...g.ocultos, ...g.libros] : [...g.libros, ...(g.ocultos ?? [])]));
+  escena?.ordenar(grupos.map((g) => ({ nombre: g.atras ? t('filaAtras', nombreGrupo(g.clave, por)) : nombreGrupo(g.clave, por), color: colores.get(g.clave), libros: g.libros, ocultos: g.ocultos, pestana: g.ocultos?.length ? { clave: g.clave, atras: g.atras, texto: g.atras ? di('Volver adelante', 'Back to front') : di(`${g.ocultos.length} detrás`, `${g.ocultos.length} behind`) } : null })), {
+    filaPropia: comoEnCasa && visibles.length / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo, quedar,
   });
   ayuda.textContent = t(comoEnCasa ? 'ayudaRepisa' : 'ayuda');
   contador.textContent = estado.q.trim() ? t('resultados', visibles.length) : t('libros', estado.libros.length);
@@ -138,6 +153,7 @@ const panel = h('aside', { className: 'panel', hidden: true });
 const etiqueta = h('div', { className: 'etiqueta', 'aria-hidden': 'true' });
 const ayuda = h('p', { className: 'ayuda' });
 const barra = h('header', { className: 'barra' });
+const arriba = h('button', { className: 'relieve arriba', hidden: true, onclick: () => { escena?.arriba(); barra.querySelector('[data-foco=vista-portadas]')?.focus({ preventScroll: true }); } });
 const muelle = h('nav', { className: 'muelle' });
 const controles = h('div', { className: 'controles' });
 const buscador = h('input', { type: 'search', id: 'buscador', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-controls': 'sugerencias', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
@@ -145,6 +161,7 @@ const sugerencias = h('ul', { id: 'sugerencias', role: 'listbox', hidden: true }
 let marcada = -1, esperaBusqueda;
 
 function pintarBarra() {
+  arriba.replaceChildren(...flechaArriba());
   buscador.placeholder = t('buscar');
   buscador.setAttribute('aria-label', t('buscar'));
   sugerencias.setAttribute('aria-label', t('buscar'));
@@ -156,9 +173,9 @@ function pintarBarra() {
       h('select', { onchange: (e) => { estado.por = e.target.value; localStorage.setItem(`agrupar-${estado.vista}`, estado.por); ordenar(); } },
         AGRUPACIONES.map((a) => h('option', { value: a, selected: a === estado.por }, t(`grupo_${a}`))))),
     h('nav', {},
-      h('button', { className: 'texto', onclick: () => abrirLista(() => visibles, abrir) }, t('lista')),
-      h('button', { className: 'texto', onclick: () => abrirGastos(estado.libros) }, t('gastos')),
-      h('button', { className: 'texto', onclick: ajustes }, t('ajustes')),
+      h('button', { className: 'relieve', onclick: () => abrirLista(() => visibles, abrir) }, t('lista')),
+      h('button', { className: 'relieve', onclick: () => abrirGastos(estado.libros) }, t('gastos')),
+      h('button', { className: 'relieve', onclick: ajustes }, t('ajustes')),
       h('button', { className: 'primario', onclick: () => agregar() }, t('agregar'))));
   muelle.setAttribute('aria-label', t('secciones'));
   muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, t(s))));
@@ -199,12 +216,12 @@ async function cambiarLibro(id, parche) {
 function seccion(s, inicial) {
   const abrirAutor = (a) => seccion('autores', a);
   if (s === 'estar') { abrirEstar({ api, avisar, escena, obtener: () => estado.libros, cambiar: cambiarLibro, abrirLibro: abrir, abrirAutor, abrirClima: () => seccion('clima'), alCerrar: () => muelle.querySelector('[data-foco=estar]')?.focus() }); return; }
-  ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos, autores: abrirAutores, descubrir: abrirDescubrir })[s]({ seccion: s, inicial, api, avisar, libros: estado.libros, abrir, cambiar: cambiarLibro, abrirAutor, agregar, alCerrar: () => escena?.pausar(false) });
+  ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos, autores: abrirAutores, descubrir: abrirDescubrir })[s]({ seccion: s, inicial, api, avisar, libros: estado.libros, abrir, cambiar: cambiarLibro, abrirAutor, agregar, alCerrar: () => { if (!document.querySelector('dialog.descubrir[open]')) escena?.pausar(false); } });
   escena?.pausar(true);
 }
 function ajustes() {
   abrirAjustes({
-    api, avisar, libros: () => estado.libros, niveles: NIVELES, graficos: graficos(), alCambiarGraficos: usarGraficos,
+    api, avisar, libros: () => estado.libros, niveles: NIVELES, graficos: graficos(), alCambiarGraficos: usarGraficos, mueble: mueble(), alCambiarMueble: usarMueble,
     alDetectarGraficos: async () => { avisar(t('midiendo')); avisar(await detectarGraficos().catch(() => null) ?? t('sinGPU')); },
     alCambiarIdioma: () => { pintarBarra(); refrescar(); },
     alCambiarCarpeta: async () => { const e = recibir(await api.leer()); if (e) avisar(t(e)); else { refrescar(); avisar(t('carpetaLista')); } },
@@ -225,7 +242,7 @@ function sugerir() {
 }
 function ocultarSugerencias() { sugerencias.hidden = true; buscador.setAttribute('aria-expanded', 'false'); }
 function elegirSugerencia(l) { ocultarSugerencias(); buscador.blur(); abrir(l.id); }
-function limpiarBusqueda() { buscador.value = estado.q = ''; ocultarSugerencias(); ordenar(); }
+function limpiarBusqueda() { clearTimeout(esperaBusqueda); buscador.value = estado.q = ''; sugerir(); ordenar(); }
 buscador.addEventListener('input', () => {
   sugerir();
   clearTimeout(esperaBusqueda);
@@ -240,7 +257,7 @@ buscador.addEventListener('keydown', (e) => {
     marcada = (marcada + (e.key === 'ArrowDown' ? 1 : marcada < 0 ? 0 : -1) + n) % n;
     [...sugerencias.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === marcada)));
     buscador.setAttribute('aria-activedescendant', `sug-${marcada}`);
-  } else if (e.key === 'Enter' && n) elegirSugerencia(sugerencias.libros[Math.max(0, marcada)]);
+  } else if (e.key === 'Enter' && n && !sugerencias.hidden) elegirSugerencia(sugerencias.libros[Math.max(0, marcada)]);
   else if (e.key === 'Escape') { e.stopPropagation(); limpiarBusqueda(); buscador.blur(); }
 });
 
@@ -267,16 +284,23 @@ async function reordenar(cambio, mensaje) {
 async function reubicar(id, cambio) {
   const lugar = () => estado.libros.find((l) => l.id === id);
   const { titulo } = lugar();
-  if (await reordenar(cambio, () => t('movido', titulo, lugar()?.estante)) && estado.abierto === id) escena?.elegir(lugar()); // la vista lo sigue
+  if (await reordenar(cambio, () => (lugar()?.estante ? t('movido', titulo, lugar().estante) : di(`«${titulo}» queda fuera del estante`, `“${titulo}” is now off the shelf`))) && estado.abierto === id) escena?.elegir(lugar()); // la vista lo sigue
 }
 
 /* ---------- Organizar ---------- */
 
-function organizar() {
-  if (estado.editando && !dejarEdicion()) return;
+async function organizar() {
+  if (estado.editando && !await dejarEdicion()) return;
   Object.assign(estado, { organizando: true, idea: null, abierto: null });
   pintarOrganizar();
   escena?.planoGeneral(true);
+}
+/** Al abrir un libro o agregar uno, la vista previa del orden se cierra: el panel pasa a ser del libro. */
+function dejarOrganizar() {
+  if (!estado.organizando) return;
+  Object.assign(estado, { organizando: false, propuesta: null, idea: null });
+  ordenar();
+  escena?.planoGeneral(false);
 }
 /** El orden propio se guarda antes de aplicar una idea, para poder volver a él aunque se prueben varias. */
 const huella = (ls) => String(semilla(JSON.stringify(ls.map((l) => [l.id, l.estante, l.posicion]))));
@@ -299,8 +323,10 @@ function pintarOrganizar(vuelo) {
     elegir: (idea) => { estado.idea = idea; pintarOrganizar(true); },
     aplicar: async () => {
       // Probar ideas nunca guarda; solo se guarda al confirmar que el librero real ya cambió.
-      if (estado.idea !== 'mio' && !confirm(t('confirmarOrden'))) return;
-      const orden = estado.propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
+      const { propuesta } = estado;
+      if (estado.idea !== 'mio' && !await preguntar({ clase: 'p-fila', libros: propuesta.libros.slice(0, 5).map((l) => ({ ...l, portada: '' })), titulo: di('¿Ya ordenaste así tu librero?', 'Is your real bookcase arranged this way?'), texto: t('confirmarOrden'), si: t('aplicarOrden'), no: di('Todavía no', 'Not yet') })) return;
+      if (estado.propuesta !== propuesta) return; // cambió mientras se preguntaba
+      const orden = propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
       estado.idea = null;
       if (await reordenar((ls) => aplicarOrden(ls, orden), () => t(esMio ? 'ordenRecuperado' : 'ordenAplicado'))) {
         if (esMio) localStorage.removeItem('mi-orden'); else recordar();
@@ -315,21 +341,24 @@ function pintarOrganizar(vuelo) {
 
 function pintarFicha(l) {
   mostrarPanel(ficha(l, {
-    cambiar: async (parche) => {
-      const error = await guardar((ls) => ls.map((x) => (x.id === l.id ? { ...x, ...parche } : x)));
+    libros: estado.libros, abrir, abrirAutor: (a) => seccion('autores', a), abrirEnlace: enlazar(api, avisar),
+    cambiar: async (parche, callado) => {
+      const error = await guardar((ls) => ls.map((x) => (x.id === l.id ? { ...x, ...parche } : x)), callado);
       if (error) avisar(t(error));
     },
-    repisas: agrupar(estado.libros, 'estante', idiomaActual()).map((g) => g.clave).filter(Boolean),
-    cambiarRepisa: (estante) => reubicar(l.id, (ls) => cambiarRepisa(ls, l.id, estante)),
-    editar: () => editar(l), cerrar: cerrarPanel, mover: pasarLibro,
+    repisas: agrupar(estado.libros.filter((x) => x.estante), 'estante', idiomaActual()).map((g) => g.clave),
+    cambiarRepisa: (estante, fuera) => reubicar(l.id, (ls) => cambiarRepisa(ls, l.id, estante, fuera)),
+    editar: () => editar(estado.libros.find((x) => x.id === l.id) ?? l), cerrar: cerrarPanel, mover: pasarLibro,
   }));
 }
 
-function abrir(id) {
-  if (estado.editando && !dejarEdicion()) return;
+async function abrir(id) {
+  if (estado.editando && !await dejarEdicion()) return;
   const l = estado.libros.find((x) => x.id === id);
   if (!l) return;
+  dejarOrganizar();
   estado.abierto = id;
+  if (detras.has(l.estante) !== (l.posicion === 'atras')) ordenar(null, true); // su repisa se abre sola
   escena?.elegir(l);
   panel.scrollTop = 0;
   pintarFicha(l);
@@ -342,8 +371,8 @@ function pasarLibro(paso) {
   abrir(orden[(i + paso + orden.length) % orden.length].id);
 }
 
-function cerrarPanel() {
-  if (estado.editando && !dejarEdicion()) return;
+async function cerrarPanel() {
+  if (estado.editando && !await dejarEdicion()) return;
   const organizaba = estado.organizando;
   Object.assign(estado, { abierto: null, organizando: false, propuesta: null, idea: null });
   panel.hidden = true;
@@ -353,8 +382,16 @@ function cerrarPanel() {
 }
 
 let edicion = null;
-function dejarEdicion() {
-  if (edicion.cambio() && !confirm(t('salir'))) return false;
+async function dejarEdicion() {
+  const esta = edicion, cambios = esta.cambios();
+  if (cambios.length) {
+    const lista = new Intl.ListFormat(idiomaActual()).format(cambios.map((c) => c.toLocaleLowerCase(idiomaActual())));
+    const sigue = !await preguntar({
+      pierde: true, clase: 'p-cae', libros: [esta.libro()], titulo: t('salir'), si: di('Descartar cambios', 'Discard changes'), no: di('Seguir editando', 'Keep editing'),
+      texto: esta.esNuevo ? di('Este libro todavía no está en tu biblioteca.', 'This book isn’t in your library yet.') : cambios.length > 4 ? di(`Cambiaste ${cambios.length} datos y se perderían.`, `You changed ${cambios.length} details and they would be lost.`) : di(`Se perdería lo que cambiaste en: ${lista}.`, `You would lose what you changed in: ${lista}.`),
+    });
+    if (sigue || edicion !== esta) return false;
+  }
   estado.editando = false;
   edicion = null;
   escena?.sincronizar(estado.libros);
@@ -364,9 +401,9 @@ function dejarEdicion() {
 function editar(l, esNuevo = false) {
   estado.editando = true;
   let espera;
-  const buscador = esNuevo && buscadorDeLibros({ api, avisar, libros: estado.libros, elegir: (d) => edicion?.rellenar(d) });
+  const buscador = esNuevo && buscadorDeLibros({ api, avisar, libros: estado.libros, elegir: (d) => edicion?.rellenar(d), aMano: () => edicion?.aMano() });
   edicion = formulario(l, {
-    buscador, esNuevo, libros: estado.libros, guardarPortada: api.guardarPortada,
+    buscador, esNuevo, libros: estado.libros, api, guardarPortada: api.guardarPortada,
     previsualizar: (borrador) => {
       clearTimeout(espera);
       espera = setTimeout(() => {
@@ -376,28 +413,33 @@ function editar(l, esNuevo = false) {
         escena.elegir(borrador);
       }, 160);
     },
-    guardar: async (libro) => {
+    guardar: async (libro, otro) => {
       clearTimeout(espera);
+      // Se sigue editando hasta que quede guardado: si falla, no se pierde lo escrito.
+      const error = await guardar((ls) => (ls.some((x) => x.id === libro.id) ? ls.map((x) => (x.id === libro.id ? fusionar(x, l, libro) : x)) : [...ls, libro]));
+      if (error) return error;
       estado.editando = false;
-      const error = await guardar((ls) => (ls.some((x) => x.id === libro.id) ? ls.map((x) => (x.id === libro.id ? libro : x)) : [...ls, libro]));
-      if (error) { estado.editando = true; return error; }
       edicion = null;
+      refrescar();
       avisar(t('guardado', libro.titulo));
-      if (esNuevo) { limpiarBusqueda(); cerrarPanel(); } else abrir(libro.id);
+      // Al agregar varios seguidos se recuerda dónde van.
+      if (esNuevo) { limpiarBusqueda(); if (otro) agregar({ estante: libro.estante, posicion: libro.posicion, fuera: libro.fuera }); else cerrarPanel(); } else abrir(libro.id);
       return null;
     },
-    cancelar: () => { if (!dejarEdicion()) return; if (esNuevo) cerrarPanel(); else abrir(l.id); },
+    cancelar: async () => { if (!await dejarEdicion()) return; if (esNuevo) cerrarPanel(); else abrir(l.id); },
     eliminar: async () => {
       clearTimeout(espera);
-      const pos = estado.libros.findIndex((x) => x.id === l.id);
+      let pos = 0, quitado = l;
+      const error = await guardar((ls) => { pos = Math.max(0, ls.findIndex((x) => x.id === l.id)); quitado = ls[pos]?.id === l.id ? ls[pos] : l; return ls.filter((x) => x.id !== l.id); });
+      if (error) return error;
       estado.editando = false;
-      const error = await guardar((ls) => ls.filter((x) => x.id !== l.id));
-      if (error) { estado.editando = true; return error; }
       edicion = null;
+      estado.abierto = null;
+      refrescar();
       cerrarPanel();
       avisar(t('eliminado', l.titulo), {
         nombre: t('deshacer'),
-        hacer: async () => { const e = await guardar((ls) => ls.toSpliced(Math.min(pos, ls.length), 0, l)); if (e) avisar(t(e)); },
+        hacer: async () => { const e = await guardar((ls) => ls.toSpliced(Math.min(pos, ls.length), 0, quitado)); if (e) avisar(t(e)); },
       });
       return null;
     },
@@ -407,8 +449,9 @@ function editar(l, esNuevo = false) {
   if (esNuevo) edicion.empezar();
 }
 
-function agregar(datos = {}) {
-  if (estado.editando && !dejarEdicion()) return;
+async function agregar(datos = {}) {
+  if (estado.editando && !await dejarEdicion()) return;
+  dejarOrganizar();
   estado.abierto = null;
   editar({ id: crypto.randomUUID(), titulo: '', ...datos, ...(datos.titulo ? completar(datos) : {}) }, true);
 }
@@ -420,7 +463,7 @@ addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   if (e.key === 'Escape' && e.target.closest?.('select')) return; // Escape cierra primero la lista, no lo que hay detrás
   if (e.key === 'Escape' && escena?.soltar()) return;
-  if (e.key === 'Escape' && !panel.hidden) { if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }
+  if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); buscador.focus(); buscador.select(); return; }
   if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
   const flechas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
@@ -437,6 +480,8 @@ addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 
 async function iniciar() {
   document.body.classList.toggle('fluida', graficos() === 'fluida');
+  document.body.classList.toggle('con-claro', mueble() === 'claro');
+  volverArriba();
   const texto = h('p', { role: 'status' });
   const linea = h('i');
   const portada = h('div', { className: 'portada' }, h('h1', {}, __NOMBRE__), h('div', { className: 'avance' }, linea), texto);
@@ -448,16 +493,17 @@ async function iniciar() {
   ]);
   try {
     escena = crearEscena(document.getElementById('escena'), {
-      graficos: graficos(),
+      graficos: graficos(), mueble: mueble(), alBajar: (si) => { arriba.hidden = !si; },
       alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando && !estado.organizando) abrir(id); },
       alCerrar: () => { if (!estado.organizando) cerrarPanel(); },
       alSoltar: (id, destino) => reubicar(id, (ls) => moverLibro(ls, id, destino)),
+      alVoltear: (clave) => { if (!detras.delete(clave)) detras.add(clave); ordenar(null, true); },
       alMover: () => { ayuda.classList.add('vista'); },
       alPasar: (id, x, y) => {
         const l = id && estado.libros.find((b) => b.id === id);
         etiqueta.classList.toggle('visible', !!l);
         if (!l) return;
-        etiqueta.replaceChildren(...[h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', l.estante))].filter(Boolean));
+        etiqueta.replaceChildren(...[h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', lugarDe(l)))].filter(Boolean));
         etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 90)}px)`;
       },
     });
@@ -475,7 +521,7 @@ async function iniciar() {
   }
   listo = true;
   pintarBarra();
-  app.append(barra, vacio, panel, muelle, controles, ayuda, etiqueta);
+  app.append(barra, vacio, panel, muelle, controles, arriba, ayuda, etiqueta);
   document.body.classList.add('lista');
   ordenar();
   escena?.entrar();
@@ -485,6 +531,12 @@ async function iniciar() {
   if (error) avisar(t(error)); else if (detectado) avisar(detectado);
   if (!escena) { avisar(t('sinGPU')); abrirLista(() => visibles, abrir); }
   api.alCambiar(releer);
+  api.alCerrarVentana(async (preguntando) => {
+    if (estado.editando && edicion.cambios().length) { preguntando(); if (!await dejarEdicion()) return false; }
+    document.activeElement?.blur(); // guarda lo que se estaba escribiendo en la ficha
+    while (guardando) await guardando;
+    return true;
+  });
   addEventListener('focus', releer);
 }
 iniciar();

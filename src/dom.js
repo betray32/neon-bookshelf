@@ -14,6 +14,17 @@ export function h(etiqueta, props = {}, ...hijos) {
   return el;
 }
 
+/** Los avisos viven en la ventana de más arriba: fuera de ella no se pueden tocar. */
+const avisosEn = (d) => { const a = document.querySelector('.avisos'); if (!a || a.parentElement === d) return; d.append(a); if (a.children.length) a.showPopover(); };
+export const ventanaDeArriba = (menos) => [...document.querySelectorAll('dialog:modal')].filter((d) => d !== menos).at(-1) ?? document.body;
+globalThis.addEventListener?.('beforetoggle', (e) => { if (e.target.matches?.('dialog') && e.newState === 'closed') avisosEn(ventanaDeArriba(e.target)); }, true);
+globalThis.addEventListener?.('toggle', (e) => { if (e.target.matches?.('dialog') && e.newState === 'open') avisosEn(ventanaDeArriba()); }, true);
+
+/** Espera animada: un libro que pasa sus hojas. `chica` va en línea, dentro de una zona que ya se anuncia. */
+export function espera(texto, chica = false) {
+  return h('div', { className: `espera${chica ? ' chica' : ''}`, role: chica ? null : 'status' }, h('span', { className: 'hojas', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', {}, texto));
+}
+
 /** Botones excluyentes. Si `soltable`, tocar el elegido lo quita. */
 export function segmento(nombre, etiqueta, opciones, actual, elegir, soltable = false) {
   return h('div', { className: 'segmento', role: 'group', 'aria-label': etiqueta }, opciones.map(([id, texto]) =>

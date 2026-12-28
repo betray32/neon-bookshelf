@@ -22,7 +22,9 @@ export async function leer(ruta) {
 export async function guardar(ruta, libros, version) {
   const actual = await leer(ruta);
   if (actual.version !== version) return null;
-  const crudo = JSON.stringify(limpiarInventario({ libros }), null, 2) + '\n';
+  // Lo demás del archivo, de una versión más nueva, se deja como está.
+  const { libros: _, ...resto } = version === 'vacio' ? {} : JSON.parse((await readFile(ruta, 'utf8')).replace(/^\ufeff/, ''));
+  const crudo = JSON.stringify({ ...limpiarInventario({ libros }), ...resto }, null, 2) + '\n';
   await mkdir(dirname(ruta), { recursive: true });
   if (version !== 'vacio') await copyFile(ruta, ruta.replace(/\.json$/, '.anterior.json'));
   await writeFile(`${ruta}.tmp`, crudo);

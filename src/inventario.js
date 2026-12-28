@@ -4,6 +4,8 @@ export const TEXTOS_LIBRO = ['titulo', 'autor', 'editorial', 'anio', 'genero', '
 export const TEXTOS_LARGOS = ['descripcion', 'momento', 'biografia', 'notas'];
 /** De pie, acostado sobre los demás en una de tres pilas, o guardado en la fila de atrás. */
 export const POSICIONES = ['', 'izquierda', 'centro', 'derecha', 'atras'];
+/** Por qué un libro no está en el estante; solo vale si no tiene repisa. */
+export const FUERA = ['', 'vender', 'rotacion', 'prestado', 'regalar'];
 export const esPortada = (v) => /^[\w-]{1,80}\.jpg$/.test(v);
 export const ESTADOS = ['', 'pendiente', 'leyendo', 'leido'];
 export const COLORES = ['#23477a', '#5a7da2', '#7b2f3c', '#2f5d50', '#cb9d45', '#4a2a7c', '#dad3cb', '#1b1b20'];
@@ -42,12 +44,13 @@ export const contraste = (a, b) => {
 };
 export const tintaPara = (fondo) => (contraste(fondo, '#fbf6ec') >= contraste(fondo, '#0a1020') ? '#fbf6ec' : '#0a1020');
 
+const CONOCIDOS = new Set([...TEXTOS_LIBRO, 'id', 'portada', 'posicion', 'estado', 'color', 'tinta', 'grosor', 'estrellas', 'gusto', 'fechaCompra', 'precio', 'temas', 'pagina', 'isbn', 'fuera', '__proto__']);
 export function limpiarLibro(l) {
   const id = texto(l?.id) || crypto.randomUUID();
   const libro = { id };
   for (const c of TEXTOS_LIBRO) libro[c] = texto(l?.[c], TEXTOS_LARGOS.includes(c) ? 3000 : 300);
   libro.portada = esPortada(l?.portada) ? l.portada : '';
-  libro.posicion = POSICIONES.includes(l?.posicion) ? l.posicion : '';
+  libro.posicion = libro.estante && POSICIONES.includes(l?.posicion) ? l.posicion : '';
   libro.estado = ESTADOS.includes(l?.estado) ? l.estado : '';
   libro.color = esHex(l?.color) ? l.color.toLowerCase() : COLORES[semilla(libro.titulo) % COLORES.length];
   libro.tinta = esHex(l?.tinta) && contraste(l.tinta, libro.color) >= 3 ? l.tinta.toLowerCase() : tintaPara(libro.color);
@@ -61,11 +64,15 @@ export function limpiarLibro(l) {
   if (temas) libro.temas = temas;
   if (pagina > 0 && pagina < 1e4) libro.pagina = pagina;
   if (/^(97[89]\d{10}|\d{9}[\dX])$/.test(l?.isbn ?? '')) libro.isbn = l.isbn;
+  if (!libro.estante && l?.fuera && FUERA.includes(l.fuera)) libro.fuera = l.fuera;
+  // Lo que escribió una versión más nueva se conserva tal cual.
+  for (const c of Object.keys(l ?? {})) if (!CONOCIDOS.has(c) && l[c] !== undefined) libro[c] = l[c];
   return libro;
 }
 
-function esFecha(f) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f ?? '')) return false;
+/** Desde 1900: un año a medio escribir (0002, 0202) no es una fecha de compra. */
+export function esFecha(f) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f ?? '') || f < '1900') return false;
   const d = new Date(`${f}T00:00:00Z`);
   return !Number.isNaN(+d) && d.toISOString().startsWith(f);
 }
@@ -79,6 +86,12 @@ export function limpiarInventario(d) {
       return l;
     }),
   };
+}
+
+/** Pone en `actual` solo lo que se cambió entre `antes` y `despues`, para no pisar lo que llegó de otro equipo. */
+export function fusionar(actual, antes, despues) {
+  const claves = new Set([...Object.keys(antes), ...Object.keys(despues)]), igual = (c) => JSON.stringify(antes[c]) === JSON.stringify(despues[c]);
+  return { ...actual, ...Object.fromEntries([...claves].filter((c) => !igual(c)).map((c) => [c, despues[c]])) };
 }
 
 /** Mismo título y autores compatibles ("Woolf" y "Virginia Woolf" cuentan como el mismo). */
@@ -142,22 +155,25 @@ export function moverLibro(libros, id, { id: junto, despues, encima }) {
   // Sobre una pila que ya existe queda arriba de todo: las pilas se listan de arriba hacia abajo.
   const tope = pila ? otros.findIndex((l) => l.estante === ref.estante && l.posicion === pila) : -1;
   const i = tope >= 0 ? tope : otros.indexOf(ref) + (despues ? 1 : 0);
-  return otros.toSpliced(i, 0, { ...libro, estante: ref.estante, posicion });
+  return otros.toSpliced(i, 0, { ...libro, estante: ref.estante, posicion, fuera: ref.fuera });
 }
 /** Cambia de repisa: queda al final de la nueva. */
-export function cambiarRepisa(libros, id, estante) {
+export function cambiarRepisa(libros, id, estante, fuera) {
   const libro = libros.find((l) => l.id === id), otros = libros.filter((l) => l.id !== id);
-  const i = otros.findLastIndex((l) => l.estante === estante);
-  return otros.toSpliced(i < 0 ? otros.length : i + 1, 0, { ...libro, estante, posicion: '' });
+  const i = otros.findLastIndex((l) => l.estante === estante && (estante || (l.fuera ?? '') === (fuera ?? '')));
+  return otros.toSpliced(i < 0 ? otros.length : i + 1, 0, { ...libro, estante, posicion: '', fuera: estante ? undefined : fuera || undefined });
 }
 
+/** Los que están fuera forman un grupo por motivo; su clave empieza con un signo que ninguna repisa usa. */
+const claveDe = (l, por) => (por === 'estante' && !l.estante && l.fuera ? `\0${l.fuera}` : l[por]);
+export const motivoDe = (clave) => (String(clave)[0] === '\0' ? clave.slice(1) : '');
 export const AGRUPACIONES = ['estante', 'genero', 'autor', 'estado', 'estrellas'];
 export function agrupar(libros, por, idioma = 'es') {
-  const vacio = (v) => v === '' || v === 0;
+  const vacio = (v) => v === '' || v === 0 || !!motivoDe(v);
   const orden = por === 'estado' ? (a, b) => ESTADOS.indexOf(a) - ESTADOS.indexOf(b)
     : por === 'estrellas' ? (a, b) => b - a
       : (a, b) => a.localeCompare(b, idioma, { numeric: true, sensitivity: 'base' });
-  return [...Map.groupBy(libros, (l) => l[por])].sort(([a], [b]) => vacio(a) - vacio(b) || orden(a, b))
+  return [...Map.groupBy(libros, (l) => claveDe(l, por))].sort(([a], [b]) => vacio(a) - vacio(b) || orden(a, b))
     .map(([clave, ls]) => ({ clave, libros: ls }));
 }
 

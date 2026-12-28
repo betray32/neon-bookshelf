@@ -35,30 +35,31 @@ const GENEROS = [
   [/romant|romance|amor/, { amor: 3 }], [/aventura|adventure|viaje|travel/, { aventura: 3 }], [/historia|history|biograf|biograph|memorias/, { historia: 3 }], [/^ciencia$|divulgacion|naturaleza|^science$|nature/, { ciencia: 3 }], [/politica|sociolog|politic|economia/, { poder: 3 }],
 ];
 /** Raíces de palabras, en español e inglés. Cada una suma una sola vez por libro. */
+// Son comienzos de palabra; con guion bajo al final, la palabra entera («mar», no «marido»). Con guion bajo al medio, una frase: por separado, «más», «del» o «casa» no dicen nada del tema.
 const PISTAS = {
   ocultismo: 'ocult esoter alquim hermet magia mago cabal teosof espiritis medium druid grimor invocac ritual magic occult alchem',
   simbolo: 'simbol arquetip tarot arcano inconsciente sueno onir jung individuac archetyp unconscious dream',
   oriente: 'buda budis tibet india indio hindu yoga tao zen upanish sanscr karma vacuidad medita china gita veda buddh',
-  muerte: 'muert morir difunto mas alla ultratumba inmortal funera suicid duelo moribund agoni infierno death afterlife mortal',
+  muerte: 'muert morir difunto mas_alla ultratumba inmortal funera suicid duelo moribund agoni infierno death afterlife mortal',
   mito: 'mito mitic mitolog dios dioses diosa heroe epopeya epic leyenda troya olimp ramayana odise myth legend hero',
   vivir: 'estoic etica virtud felicidad sabidur filosof consejo serenidad aprender sentido stoic virtue wisdom meditaciones',
-  cosmico: 'cosmic cthulhu primigen arcaic lovecraft abismo innombrable eldritch weird tales horror cosmico dimension',
-  gotico: 'vampir fantasma castillo monstruo casa embrujada maldic terror espectr gotic siniestr aparec sangr licantrop posesion pesadill ghost haunted monster vampire',
-  conciencia: 'memoria conciencia monologo interior recuerdo flujo identidad percepc tiempo soledad introspec memory consciousness stream',
-  culpa: 'culpa crimen pecado redenc castigo arrepent remordim perdon confes condena guilt sin redemption tentac',
-  amor: 'amor enamor matrimonio pasion amante adulter boda romance deseo cortej love marriage lovers seduc',
-  aventura: 'aventur viaje mar naufrag isla expedic explorad tesoro barco marin pirata capitan ballena travesia adventure voyage island treasure',
-  infancia: 'nino nina infancia hadas cuento popular animal escuela bruja maravill huerfan adolescen child fairy wonder orphan',
-  poder: 'poder guerra revoluc dictad politic clase social pobre injust esclav totalitar imperio burgues militar gobierno censura power war revolution society',
-  futuro: 'futur robot androide planeta extraterr nave espaci distop maquina del tiempo tecnolog alienig galax inteligencia artificial future android space dystop',
-  america: 'chile argentin mexic colomb peru urugu nicarag latinoamer buenos aires santiago caribe boom modernismo andes macondo lima',
+  cosmico: 'cosmic cthulhu primigen arcaic lovecraft abismo innombrable eldritch weird_tales horror_cosmico dimension',
+  gotico: 'vampir fantasma castillo monstruo embrujad maldic terror espectr gotic siniestr aparec sangr licantrop posesion pesadill ghost haunted monster vampire',
+  conciencia: 'memoria conciencia monologo_interior recuerdo flujo identidad percepc tiempo soledad introspec memory consciousness stream',
+  culpa: 'culpa crimen pecado redenc castigo arrepent remordim perdon confes condena guilt redemption tentac',
+  amor: 'amor enamor matrimonio pasion amante adulter boda romance deseo cortej love_ marriage lovers seduc',
+  aventura: 'aventur viaje mar_ naufrag isla expedic explorad tesoro barco marin pirata capitan ballena travesia adventure voyage island treasure',
+  infancia: 'nino nina infancia hadas cuento_popular animal escuela bruja maravill huerfan adolescen child fairy wonder orphan',
+  poder: 'poder guerra revoluc dictad politic clase_social pobre injust esclav totalitar imperio burgues militar gobierno censura power war_ revolution society',
+  futuro: 'futur robot androide planeta extraterr nave espaci distop maquina_del_tiempo tecnolog alienig galax inteligencia_artificial future android space dystop',
+  america: 'chile argentin mexic colomb peru urugu nicarag latinoamer buenos_aires santiago caribe boom modernismo andes macondo lima',
   musica: 'music compositor piano opera sinfon jazz orquest melod partitura debussy ravel wagner composer',
   japon: 'japon tokio kioto samurai haiku japan osaka',
-  misterio: 'detective asesin investig misterio sospech enigma conspir policia murder clue leyenda urbana',
+  misterio: 'detective asesin investig misterio sospech enigma conspir policia murder clue leyenda_urbana',
   ciencia: 'cientif fisica matemat biolog evoluc neuro cerebro astronom experimento scientist physics',
   historia: 'siglo histor cronica imperio romano medieval guerra civil napoleon revolucion francesa',
 };
-const RAICES = Object.entries(PISTAS).map(([id, s]) => [id, new RegExp(`(?:^| )(?:${s.split(' ').join('|')})`, 'g')]);
+const RAICES = Object.entries(PISTAS).map(([id, s]) => [id, new RegExp(`(?:^| )(?:${s.split(' ').map((p) => p.replace(/_$/, '(?= |$)').replaceAll('_', ' ')).join('|')})`, 'g')]);
 
 /** Puntaje de cada tema para un libro. `sinAutor` ignora los perfiles (sirve para medir). */
 export function puntuar(l, { sinAutor = false } = {}) {

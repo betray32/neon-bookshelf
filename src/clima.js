@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { espera, h } from './dom.js';
 import { temasDe } from './recomendar.js';
 import { di, local } from './textos.js';
 
@@ -51,11 +51,11 @@ export function panelClima({ api, libros, abrirLibro }) {
   function elegir(aviso) {
     pedido++;
     const lista = h('div', { className: 'c-lugares', role: 'status' }), campo = h('input', { type: 'search', placeholder: di('Escribe tu ciudad', 'Type your city'), 'aria-label': di('Ciudad', 'City'), autocomplete: 'off' });
-    const buscar = async (e) => { e.preventDefault(); if (campo.value.trim().length < 2) return; lista.replaceChildren(di('Buscando…', 'Searching…')); const r = await api.buscarLugar(campo.value.trim()); lista.replaceChildren(...(r?.error ? [di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.')] : r.length ? r.map((l) => h('button', { onclick: () => usar(l) }, h('b', {}, l.nombre), h('span', {}, [l.region, l.pais].filter(Boolean).join(', ')))) : [di('No encontré esa ciudad. Prueba con el nombre completo.', 'City not found. Try its full name.')])); };
+    const buscar = async (e) => { e.preventDefault(); if (campo.value.trim().length < 2) return; lista.replaceChildren(espera(di('Buscando…', 'Searching…'), true)); const r = await api.buscarLugar(campo.value.trim()); lista.replaceChildren(...(r?.error ? [di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.')] : r.length ? r.map((l) => h('button', { onclick: () => usar(l) }, h('b', {}, l.nombre), h('span', {}, [l.region, l.pais].filter(Boolean).join(', ')))) : [di('No encontré esa ciudad. Prueba con el nombre completo.', 'City not found. Try its full name.')])); };
     zona.replaceChildren(h('div', { className: 'c-elegir' }, h('h3', {}, di('¿Desde dónde lees?', 'Where do you read from?')), aviso ? h('p', { className: 'error' }, aviso) : '',
       h('form', { onsubmit: buscar }, campo, h('button', { className: 'primario', type: 'submit' }, di('Buscar', 'Search'))), lista,
       h('p', {}, di('O deja que la app lo estime según tu conexión a internet.', 'Or let the app estimate it from your internet connection.')),
-      h('button', { onclick: async (e) => { e.target.disabled = true; lista.replaceChildren(di('Estimando…', 'Estimating…')); const r = await api.lugarPorConexion(); if (r?.error) { e.target.disabled = false; lista.replaceChildren(di('No se pudo estimar. Busca tu ciudad por nombre.', 'It could not be estimated. Search your city by name.')); } else usar(r); } }, di('Usar mi ubicación aproximada', 'Use my approximate location')),
+      h('button', { onclick: async (e) => { e.target.disabled = true; lista.replaceChildren(espera(di('Estimando…', 'Estimating…'), true)); const r = await api.lugarPorConexion(); if (r?.error) { e.target.disabled = false; lista.replaceChildren(di('No se pudo estimar. Busca tu ciudad por nombre.', 'It could not be estimated. Search your city by name.')); } else usar(r); } }, di('Usar mi ubicación aproximada', 'Use my approximate location')),
       h('p', { className: 'nota' }, di('La estimación la hace ipwho.is a partir de tu dirección de internet: suele acertar en la ciudad, no en la calle. El clima se pide a Open-Meteo con coordenadas redondeadas a 1 km. Tu lugar queda guardado solo en este computador.', 'ipwho.is makes the estimate from your internet address: it usually gets the city right, not the street. The weather comes from Open-Meteo with coordinates rounded to 1 km. Your place is stored only on this computer.')),
       lugar ? h('button', { className: 'texto', onclick: cargar }, di('Volver al clima', 'Back to the weather')) : ''));
     campo.focus();
@@ -63,7 +63,7 @@ export function panelClima({ api, libros, abrirLibro }) {
 
   async function cargar() {
     const yo = ++pedido;
-    zona.replaceChildren(h('p', { className: 'n-espera', role: 'status' }, di(`Mirando el cielo de ${lugar.nombre}…`, `Looking at the sky over ${lugar.nombre}…`)));
+    zona.replaceChildren(espera(di(`Mirando el cielo de ${lugar.nombre}…`, `Looking at the sky over ${lugar.nombre}…`)));
     const c = await api.clima(lugar);
     if (yo !== pedido) return;
     if (c?.error) { zona.replaceChildren(h('div', { className: 'n-espera' }, h('p', {}, di('No se pudo leer el clima. Revisa tu conexión.', 'The weather could not be loaded. Check your connection.')), h('button', { onclick: cargar }, di('Intentar de nuevo', 'Try again')))); return; }

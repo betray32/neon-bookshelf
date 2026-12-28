@@ -4,14 +4,15 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import logo from './logo.svg?raw';
 import { FONDO, crearDetalle, crearLibro, medidas, soltar } from './libro3d.js';
 
 export const NEONES = ['#4fb4ff', '#ff6fa8', '#ffb347', '#5ff0c0', '#a98bff', '#ff7a5c'];
-/** Cuánto trabajo se le pide a la tarjeta gráfica. `nitidez` es el tope de píxeles por punto. */
+/** Cuánto trabajo se le pide a la tarjeta gráfica. `nitidez` es el tope de píxeles por punto y `minimo`, el piso aunque la pantalla pida menos. */
 const GRAFICOS = {
-  alta: { nitidez: 2, muestras: 4, resplandor: true, sombras: 2048, luces: 6, polvo: true },
+  alta: { nitidez: 2, minimo: 1.5, muestras: 4, resplandor: true, sombras: 2048, luces: 6, polvo: true },
   media: { nitidez: 1.3, muestras: 2, resplandor: true, sombras: 1024, luces: 3, polvo: true },
   fluida: { nitidez: 1.25, muestras: 4, resplandor: false, sombras: 0, luces: 2, polvo: false },
 };
@@ -45,7 +46,7 @@ function tira(x0, x1, dentro, fuera, y0, y1) {
   return plana;
 }
 
-export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, graficos }) {
+export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, alVoltear, alBajar, graficos, mueble = 'neon' }) {
   let nivel = GRAFICOS[graficos] ?? GRAFICOS.alta;
   const calmado = matchMedia('(prefers-reduced-motion: reduce)');
   const render = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -84,6 +85,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   compositor.addPass(new RenderPass(escena, camara));
   compositor.addPass(brillo);
   compositor.addPass(new OutputPass());
+  // El neón es tan intenso que las muestras no alcanzan a suavizar su borde: se repasa con el brillo ya ajustado.
+  compositor.addPass(new SMAAPass());
 
   /* ---------- Polvo luminoso ---------- */
   const polvo = (() => {
@@ -116,7 +119,11 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   const repisas = new THREE.Group();
   escena.add(repisas);
   const muro = new THREE.MeshStandardMaterial({ color: '#0b1734', roughness: .55, metalness: .35 });
-  let tubos = [], marcoNeon = null, filas = 1, alturas = [0], techo = 2.95, vano = ANCHO, movible = false, deFrente = false, encendidoDesde = 0, limiteX = 0, general = 0, corrido = 0;
+  // El librero claro: melamina blanca y puertas de vidrio. Las luces de sus repisas son cálidas.
+  const blanco = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: .7, metalness: 0 }), vidrio = new THREE.MeshBasicMaterial({ map: reflejos(), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, side: THREE.DoubleSide }), tirador = new THREE.MeshStandardMaterial({ color: '#b9c0c9', roughness: .3, metalness: .8 });
+  const compartidos = new Set([muro, blanco, vidrio, tirador]), CALIDA = new THREE.Color('#ffe6c7');
+  let margen = .9, cumbre = 0, bajo = false;
+  let ultimoPunto = null, pestanas = [], sobrePestana = null, tubos = [], marcoNeon = null, filas = 1, alturas = [0], techo = 2.95, vano = ANCHO, movible = false, deFrente = false, encendidoDesde = 0, limiteX = 0, general = 0, corrido = 0;
   let modo = 'inicio', carga = null, reloj = 0, sobre = null, elegido = null, detalle = null;
   let distBase = 15, primeraVista = true, enfocado = false, ultimoGesto = 0, omitidos = 0, anchoPanel = 0;
   const cam = { x: 0, y: 0, d: 15 }, meta = { x: 0, y: 0, d: 15 }, raton = { x: 0, y: 0 }, giroCam = { x: 0, y: 0 };
@@ -127,13 +134,14 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     meta.d = limitar(meta.d, 6, Math.max(26, distBase * 1.5, general));
     const v = altoVisible(meta.d), barra = 112 / innerHeight * v;
     const arriba = techo + barra - v / 2, abajo = alturas.at(-1) - .95 + v / 2;
-    meta.y = abajo > arriba ? (arriba + abajo) / 2 : limitar(meta.y, abajo, arriba);
+    cumbre = abajo > arriba ? (arriba + abajo) / 2 : arriba;
+    meta.y = abajo > arriba ? cumbre : limitar(meta.y, abajo, arriba);
     limiteX = Math.max(0, vano / 2 + .9 - altoVisible(meta.d - 2.3) * camara.aspect / 2);
     meta.x = limitar(meta.x, -limiteX, limiteX);
   }
 
   function medir() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, nivel.nitidez);
+    const w = innerWidth, h = innerHeight, dpr = Math.max(Math.min(devicePixelRatio, nivel.nitidez), nivel.minimo ?? 0);
     render.setPixelRatio(dpr); render.setSize(w, h);
     compositor.setPixelRatio(dpr); compositor.setSize(w, h);
     camara.aspect = w / h; camara.updateProjectionMatrix();
@@ -141,7 +149,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   }
   /** Distancia a la que el mueble llena la ventana. */
   function encuadrar() {
-    const nueva = limitar((vano / 2 + .9) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camara.aspect) + 2.2, 11, 32);
+    const nueva = limitar((vano / 2 + margen) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camara.aspect) + 2.2, 11, 32);
     if (Math.abs(meta.d - distBase) < .01) meta.d = nueva;
     distBase = nueva;
     acotar();
@@ -212,12 +220,30 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     const letra = `650 ${tam}px 'Archivo Variable', sans-serif`;
     x.font = letra;
     const w = Math.ceil(x.measureText(texto).width) + 24;
+    const etiqueta = mueble === 'claro'; // sobre blanco va en una etiqueta, para que se lea también en la sombra
     c.width = w; c.height = 92;
-    x.font = letra; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-    x.fillText(texto, 8, 48);
+    if (etiqueta) { x.fillStyle = '#f8fafd'; x.beginPath(); x.roundRect(0, 4, w, 84, 14); x.fill(); }
+    x.font = letra; x.textBaseline = 'middle'; x.fillStyle = etiqueta ? '#1c2a45' : '#fff';
+    x.fillText(texto, 12, 48);
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = anisotropia;
     const alto = .36, ancho = alto * w / 92;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map, transparent: true, color, depthWrite: false }));
+    return { m, ancho };
+  }
+  /** Pestaña de neón de una repisa con dos filas. La flecha dice hacia dónde se mueve: los de atrás suben, los de adelante vuelven. */
+  function pestana({ clave, texto, atras }, color) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), letra = "650 50px 'Archivo Variable', sans-serif";
+    x.font = letra;
+    const w = Math.ceil(x.measureText(texto).width) + 132;
+    c.width = w; c.height = 108;
+    x.font = letra; x.textBaseline = 'middle'; x.strokeStyle = x.fillStyle = '#fff'; x.lineWidth = 5; x.lineCap = x.lineJoin = 'round';
+    x.beginPath(); x.roundRect(6, 6, w - 12, 96, 48); if (mueble === 'claro') { x.fillStyle = '#f8fafd'; x.fill(); x.fillStyle = '#1c2a45'; x.strokeStyle = '#1c2a45'; x.stroke(); } else { x.globalAlpha = .16; x.fill(); x.globalAlpha = 1; x.stroke(); }
+    x.lineWidth = 8; x.beginPath();
+    const s = atras ? 1 : -1; x.moveTo(40, 54 - 9 * s); x.lineTo(56, 54 + 9 * s); x.lineTo(72, 54 - 9 * s); x.stroke();
+    x.fillText(texto, 94, 57);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = anisotropia;
+    const alto = .44, ancho = alto * w / 108, m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map, transparent: true, color, depthWrite: false }));
+    m.userData.clave = clave;
     return { m, ancho };
   }
 
@@ -249,12 +275,16 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     }
   }
 
-  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null } = {}) {
-    for (const m of [...repisas.children]) { m.removeFromParent(); m.geometry.dispose(); if (m.material !== muro) { m.material.map?.dispose(); m.material.dispose(); } }
-    tubos = [];
+  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null, quedar = false } = {}) {
+    for (const x of [...repisas.children]) { x.removeFromParent(); x.traverse((m) => { m.geometry?.dispose(); if (m.material && !compartidos.has(m.material)) { m.material.map?.dispose(); m.material.dispose(); } }); }
+    const claro = mueble === 'claro', tabla = claro ? blanco : muro;
+    tubos = []; pestanas = []; sobrePestana = null;
+    const vista = { ...meta }, vanoAntes = vano, vuelven = new Set(), escondidos = [];
     const puestos = new Set(), tramos = [], ancho3d = (l) => (portadas ? FONDO : medidas(l).grosor), aire = portadas ? .34 : .012;
     let fila = 0, x = -ANCHO / 2;
-    for (const { nombre, color, libros: todos } of grupos) {
+    for (const { nombre, color, libros: todos, ocultos = [], pestana: tira2 } of grupos) {
+      let pest = tira2 && pestana(tira2, color);
+      const alEmpezar = filaPropia && x > -ANCHO / 2 ? fila + 1 : fila;
       let pilas = conPilas ? PILAS.map((p) => todos.filter((l) => l.posicion === p)) : [];
       let ls = conPilas ? todos.filter((l) => !l.posicion || l.posicion === 'atras') : todos;
       let r = rotulo(nombre, color);
@@ -266,7 +296,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       const parados = [];
       let desde = x;
       // El rótulo se repite cuando el grupo sigue en otra fila.
-      const cortar = () => { r ??= rotulo(nombre, color); tramos.push({ fila, x0: desde, x1: Math.max(x, desde + r.ancho), color, r }); r = null; };
+      const cortar = () => { r ??= rotulo(nombre, color); tramos.push({ fila, x0: desde, x1: Math.max(x, desde + r.ancho + (pest ? pest.ancho + .3 : 0)), color, r, pest }); r = pest = null; };
       for (const l of ls) {
         const { alto } = medidas(l), grosor = ancho3d(l), o = libros.get(l.id);
         if (x + grosor > ANCHO / 2) { cortar(); fila++; x = desde = -ANCHO / 2; }
@@ -277,12 +307,15 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       }
       if (conPila) { x = Math.max(x, apilar(pilas, parados, desde, x, fila)); pilas.flat().forEach((l) => puestos.add(l.id)); }
       cortar();
+      // La repisa guarda el alto de la fila que no se ve: al cambiar de fila, las demás no se mueven.
+      if (tira2) { escondidos.push({ ls: ocultos, fila: alEmpezar, atras: !tira2.atras }); if (quedar) todos.forEach((l) => vuelven.add(l.id)); }
       x = Math.max(x, tramos.at(-1).x1) + .5;
     }
     filas = fila + 1;
     // Cada fila es tan alta como lo que sostiene.
     const libres = Array(filas).fill(FILA);
     for (const id of puestos) { const { fila: f, tope } = libros.get(id).lugar; libres[f] = Math.max(libres[f], tope + 1.1); }
+    for (const { ls, fila: f } of escondidos) for (const l of ls) libres[f] = Math.max(libres[f], (libros.get(l.id).lugar?.tope ?? medidas(l).alto) + 1.1);
     techo = libres[0] - .4;
     alturas = [0];
     for (let f = 1; f < filas; f++) alturas[f] = alturas[f - 1] - libres[f];
@@ -293,43 +326,66 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     for (const tr of tramos) fines[tr.fila] = Math.max(fines[tr.fila] ?? -ANCHO / 2, tr.x1);
     // El mueble se ajusta a la fila más larga cuando muestra la repisa real.
     vano = conPilas ? limitar(Math.max(0, ...fines.map((f) => f + ANCHO / 2)) + 1, 13, ANCHO) : ANCHO;
-    movible = conPilas && !fijo;
+    if (quedar) vano = Math.max(vano, vanoAntes); // el mueble no cambia de ancho al mirar detrás
+    movible = conPilas && !fijo; margen = claro && conPilas ? 2 : .9;
     // Las portadas piden luz más blanca y menos reflejo de neón para conservar sus colores.
     deFrente = portadas; sol.intensity = portadas ? 2.7 : fijo ? 2.3 : 1.5; ambiente.intensity = portadas || fijo ? 1.25 : .75;
+    if (claro && portadas) { sol.intensity = 1.7; ambiente.intensity = .85; } // el blanco devuelve mucha más luz
     encuadrar();
     const corridos = fines.map((fin) => Math.max(0, (ANCHO / 2 - fin) / 2));
+    const aLaVista = new Set([...libros].filter(([, o]) => o.meta?.escala).map(([id]) => id));
     for (const [id, o] of libros) {
       if (puestos.has(id)) {
         const p = enPared(o.lugar.x + corridos[o.lugar.fila], o.lugar.y + alturas[o.lugar.fila], portadas ? -.45 : -FONDO / 2);
         // De frente, apenas girado para que se vea el lomo.
         o.meta = { ...p, escala: 1, frente: portadas ? -Math.PI / 2 + .13 : 0, vuelco: o.lugar.acostado ? Math.PI / 2 : 0 };
+        // Los de atrás salen del fondo; los de adelante suben desde abajo.
+        if (vuelven.has(id) && o.malla.scale.x < .05) {
+          o.malla.position.set(p.x, p.y - (o.libro.posicion === 'atras' ? 0 : 1.7), p.z + (o.libro.posicion === 'atras' ? -.5 : .8));
+          o.malla.rotation.set(0, p.giro, o.meta.vuelco); o.retardo = reloj + .16 + (o.lugar.x + ANCHO / 2) * .012;
+        }
       } else if (o.meta) o.meta = { ...o.meta, escala: 0 };
       o.quieto = false;
+    }
+    for (const { ls, fila: f, atras } of escondidos) for (const l of ls) {
+      const o = libros.get(l.id), d = o.meta?.x === undefined ? { ...enPared(0, medidas(l).alto / 2 + alturas[f], -FONDO), frente: 0, vuelco: 0 } : o.meta;
+      // Los de adelante se deslizan hacia abajo; los de atrás se hunden en la repisa.
+      const sale = aLaVista.has(l.id);
+      o.meta = { ...d, y: d.y - (sale && !atras ? 1.7 : 0), z: d.z + (sale ? (atras ? -.5 : .8) : 0), escala: 0, sale };
+      if (sale && quedar) o.retardo = reloj + (o.malla.position.x + ANCHO / 2) * .012;
     }
     if (vuelo && !calmado.matches) volar(grupos, vuelo);
     const agregar = (g, m) => { const malla = new THREE.Mesh(g, m); malla.receiveShadow = true; repisas.add(malla); return malla; };
     for (let f = 0; f < filas; f++) {
       const y = alturas[f];
-      agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, y - .12, y), muro);
+      agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, y - .12, y), tabla);
     }
     const suelo = alturas.at(-1) - .6;
-    agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .3, -FONDO - .2, suelo, techo), muro);
-    agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, techo, techo + .12), muro);
-    for (const s of [-1, 1]) { const a = s * (vano / 2 + .46); agregar(tira(a - .08, a + .08, -FONDO - .25, .14, suelo, techo + .12), muro); }
+    agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .3, -FONDO - .2, suelo, techo), tabla);
+    agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, techo, techo + .12), tabla);
+    for (const s of [-1, 1]) { const a = s * (vano / 2 + .46); agregar(tira(a - .08, a + .08, -FONDO - .25, .14, suelo, techo + .12), tabla); }
+    marcoNeon = null;
+    if (claro) { agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .06, suelo - .12, suelo + .1), tabla); if (conPilas) for (const s of [-1, 1]) repisas.add(puerta(s, suelo, techo + .12)); }
     // Marco de neón alrededor de toda la biblioteca.
+    if (!claro) {
     const marco = { m: new THREE.MeshBasicMaterial(), base: new THREE.Color(NEONES[0]), x: 0, fase: .1, rotulo: null, fuerza: 1.5 };
     agregar(tira(-vano / 2 - .55, vano / 2 + .55, .12, .17, techo + .035, techo + .085), marco.m);
     for (const s of [-1, 1]) { const a = s * (vano / 2 + .46); agregar(tira(a - .025, a + .025, .15, .2, suelo, techo + .085), marco.m); }
     marcoNeon = marco;
+    }
     for (const tr of tramos) {
       const y = alturas[tr.fila], base = new THREE.Color(tr.color), corrido = corridos[tr.fila];
-      const m = agregar(tira(tr.x0 + corrido, tr.x1 + corrido, .1, .145, y - .085, y - .04), new THREE.MeshBasicMaterial());
-      const tubo = { m: m.material, base, y, x: (tr.x0 + tr.x1) / 2 + corrido, fase: Math.random() * .5, rotulo: null };
+      const m = !claro && agregar(tira(tr.x0 + corrido, tr.x1 + corrido, .1, .145, y - .085, y - .04), new THREE.MeshBasicMaterial());
+      const tubo = { m: m ? m.material : null, base: claro ? CALIDA : base, y, x: (tr.x0 + tr.x1) / 2 + corrido, fase: Math.random() * .5, rotulo: null };
       {
         const p = enPared(tr.x0 + corrido + tr.r.ancho / 2, y - .34, .16);
         tr.r.m.position.copy(p); tr.r.m.rotation.y = p.giro;
         repisas.add(tr.r.m);
         tubo.rotulo = tr.r.m.material;
+        if (tr.pest) {
+          const q = enPared(tr.x0 + corrido + tr.r.ancho + .3 + tr.pest.ancho / 2, y - .34, .17), m = tr.pest.m;
+          m.position.copy(q); m.rotation.y = q.giro; repisas.add(m); pestanas.push(m); tubo.pestana = m;
+        }
       }
       tubos.push(tubo);
     }
@@ -337,9 +393,29 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     // Con una búsqueda, la cámara se acerca hasta que los resultados llenan la vista.
     const ancho = Math.max(0, ...fines.map((f) => f + ANCHO / 2));
     if (llevado && !puestos.has(llevado)) dejar();
+    if (quedar) { Object.assign(meta, vista); acotar(); return; } // se mira la misma repisa: la vista no se mueve
     if (enfocar && tramos.length) { meta.d = limitar(Math.max((ancho / 2 + 1.5) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camara.aspect) + 1, (techo - alturas.at(-1) + .4) * 1.45 + 3.5), 8.5, distBase); meta.x = 0; enfocado = true; }
     else if (enfocado) { meta.d = distBase; meta.x = 0; enfocado = false; }
     if (primeraVista) { primeraVista = false; meta.y = 99; acotar(); Object.assign(cam, meta); } else { meta.y = 99; acotar(); }
+  }
+
+  /** Vidrio casi invisible con dos reflejos en diagonal. */
+  function reflejos() {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 128; c.height = 512;
+    x.fillStyle = '#070d18'; x.fillRect(0, 0, 128, 512);
+    x.fillStyle = '#111b2d';
+    for (const [y, a] of [[90, 70], [185, 22], [370, 46]]) { x.beginPath(); x.moveTo(0, y + 90); x.lineTo(128, y); x.lineTo(128, y + a); x.lineTo(0, y + 90 + a); x.fill(); }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; return map;
+  }
+  /** Puerta abierta hacia afuera: marco delgado, vidrio y tirador. */
+  function puerta(s, y0, y1) {
+    const g = new THREE.Group(), w = vano / 2 + .4, alto = y1 - y0, l = .3, x = s * (vano / 2 + .54), p = enPared(x, (y0 + y1) / 2, .2);
+    const pieza = (an, al, fo, px, py, pz, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(an, al, fo), m); q.position.set(-s * px, py, pz); q.receiveShadow = true; g.add(q); };
+    for (const px of [l / 2, w - l / 2]) pieza(l, alto, .12, px, 0, 0, blanco);
+    for (const py of [alto / 2 - l / 2, l / 2 - alto / 2]) pieza(w - l * 2, l, .12, w / 2, py, 0, blanco);
+    pieza(w - l * 2, alto - l * 2, .03, w / 2, 0, 0, vidrio); pieza(.09, .5, .16, w - l / 2, 0, .1, tirador);
+    g.position.set(p.x, p.y, p.z); g.rotation.y = p.giro + s * 2.5;
+    return g;
   }
 
   /* ---------- Libro elegido ---------- */
@@ -435,6 +511,14 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     for (const o of libros.values()) if (o.malla.visible && o.meta?.escala) vivos.push(o.malla);
     return rayo.intersectObjects(vivos, false)[0]?.object.userData.id ?? null;
   }
+  /** La pestaña bajo el puntero, con un margen para acertarle fácil. */
+  function apuntarPestana() {
+    rayo.setFromCamera(punto, camara);
+    for (const m of pestanas) m.scale.set(1.06, 1.5, 1), m.updateMatrixWorld();
+    const m = rayo.intersectObjects(pestanas, false)[0]?.object ?? null;
+    for (const x of pestanas) x.scale.set(1, 1, 1), x.updateMatrixWorld();
+    return m;
+  }
   const enPantalla = (e) => punto.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
   lienzo.addEventListener('pointerdown', (e) => {
     if (modo === 'carga') { carga.saltar = true; return; }
@@ -481,10 +565,12 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     enPantalla(e);
     if (detalle) { alCerrar(); return; }
     const id = apuntar();
-    if (id) alElegir(id);
+    if (id) { alElegir(id); return; }
+    const m = apuntarPestana();
+    if (m) alVoltear(m.userData.clave);
   });
   lienzo.addEventListener('pointercancel', () => { arrastre = null; clearTimeout(espera); dejar(); });
-  lienzo.addEventListener('pointerleave', () => { revisar = false; if (!arrastre) pasar(null); });
+  lienzo.addEventListener('pointerleave', () => { revisar = false; ultimoPunto = null; if (!arrastre) pasar(null); });
   let acumulado = 0;
   lienzo.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -597,7 +683,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       const vueltas = Math.PI * 2, base = d.giro + d.frente, giro = base + Math.round((m.rotation.y - base) / vueltas) * vueltas;
       m.rotation.y = suave(m.rotation.y, giro, k, dt); m.rotation.z = suave(m.rotation.z, d.vuelco, k, dt);
       m.rotation.x = suave(m.rotation.x, activo ? .07 : 0, k, dt);
-      m.scale.setScalar(suave(m.scale.x, Math.max(d.escala, .001), k * 1.3, dt));
+      // Al salir de la vista se desliza primero y se achica después.
+      m.scale.setScalar(d.sale ? Math.max(.001, suave(m.scale.x, -.35, k * .6, dt)) : suave(m.scale.x, Math.max(d.escala, .001), k * 1.3, dt));
       if (id !== elegido) m.visible = d.escala > 0 || m.scale.x > .02;
       o.quieto = Math.abs(m.position.x - x) + Math.abs(m.position.y - d.y - (activo ? .14 : 0)) + Math.abs(m.position.z - z) + Math.abs(m.rotation.y - giro) + Math.abs(m.rotation.z - d.vuelco) + Math.abs(m.scale.x - d.escala) < .002;
     }
@@ -639,6 +726,10 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   function encender() {
     const t = reloj - encendidoDesde;
     for (const tubo of marcoNeon ? [marcoNeon, ...tubos] : tubos) {
+      if (!tubo.m) { // sobre blanco, los rótulos van en tinta
+        tubo.rotulo?.color.set('#fff'); tubo.pestana?.material.color.set(tubo.pestana === sobrePestana ? '#a9d4ff' : '#fff');
+        continue;
+      }
       // Todos los colores brillan igual aunque el ojo vea más el verde que el rosado.
       tubo.fuerza ??= 1.25 / (.2126 * tubo.base.r + .7152 * tubo.base.g + .0722 * tubo.base.b);
       // Parpadeo de neón al prenderse, una sola vez.
@@ -647,6 +738,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       const n = f * (detalle && !detalle.volver ? .45 : 1);
       tubo.m.color.copy(tubo.base).multiplyScalar(tubo.fuerza * n);
       tubo.rotulo?.color.copy(tubo.base).lerp(temporal.set('#ffffff'), .45).multiplyScalar(1.12 * n);
+      tubo.pestana?.material.color.copy(tubo.base).lerp(temporal.set('#ffffff'), tubo.pestana === sobrePestana ? .8 : .3).multiplyScalar((tubo.pestana === sobrePestana ? 1.5 : 1.05) * n);
     }
     // Las luces reales acompañan a los tubos más cercanos a la vista.
     const cercanos = tubos.map((x) => [Math.abs(x.y + 1 - cam.y) + Math.abs(x.x - cam.x) * .35, x]).sort((a, b) => a[0] - b[0]);
@@ -654,7 +746,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       const x = cercanos[i]?.[1];
       if (!x || modo !== 'biblioteca') { l.intensity = 0; return; }
       const p = enPared(x.x, x.y - .1, 1.9);
-      l.position.set(p.x, p.y, p.z); l.color.copy(x.base); l.intensity = (deFrente ? .8 : 2.2) * Math.min(1, Math.max(0, t - x.fase));
+      l.position.set(p.x, p.y, p.z); l.color.copy(x.base); l.intensity = (mueble === 'claro' ? (deFrente ? .2 : .9) : deFrente ? .8 : 2.2) * Math.min(1, Math.max(0, t - x.fase));
     });
   }
 
@@ -664,7 +756,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     // En reposo basta con menos cuadros: ahorra energía y ruido del ventilador.
     if (modo === 'biblioteca' && reloj - ultimoGesto > 4 && reloj - encendidoDesde > 4 && ++omitidos % 3) return;
     cronometro.update(ahora);
-    const dt = Math.min(cronometro.getDelta(), .05);
+    const dt = Math.min(cronometro.getDelta(), .05), baja = modo === 'biblioteca' && cumbre - meta.y > 1.6 && meta.y + altoVisible(meta.d) / 2 < techo;
+    if (baja !== bajo) alBajar?.(bajo = baja);
     reloj += dt;
     const k = calmado.matches ? 60 : 7;
     for (const e of ['x', 'y', 'd']) cam[e] = suave(cam[e], meta[e], k, dt);
@@ -682,7 +775,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     sol.position.set(cam.x - 5, cam.y + 6, 13); sol.target.position.set(cam.x, cam.y, 0);
 
     const conLibro = detalle && !detalle.volver, enCarga = modo !== 'biblioteca';
-    const cerca = enCarga ? cam.d - 6 : conLibro ? cam.d * .55 : 30, lejos = enCarga ? cam.d - 3 : conLibro ? cam.d * 1.5 : 60;
+    const cerca = enCarga ? cam.d - 6 : conLibro ? cam.d * .55 : Math.max(30, cam.d * 1.1), lejos = enCarga ? cam.d - 3 : conLibro ? cam.d * 1.5 : Math.max(60, cam.d * 2.2);
     niebla.cerca = suave(niebla.cerca, cerca, 4, dt); niebla.lejos = suave(niebla.lejos, lejos, 4, dt);
     escena.fog.near = niebla.cerca; escena.fog.far = Math.max(niebla.lejos, niebla.cerca + .1);
 
@@ -692,7 +785,15 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       if (!enCarga) { const e = suave(emblema.scale.x, 0, 7, dt); emblema.scale.set(e, -e, e); if (e < .0001) emblema.visible = false; }
     }
     repisas.visible = !enCarga;
-    if (revisar && !arrastre && !detalle && modo === 'biblioteca') { pasar(apuntar(), revisar.x, revisar.y); revisar = false; }
+    // Si la vista se mueve con el mouse quieto, lo que queda debajo cambia.
+    if (!revisar && ultimoPunto && !llevado && Math.abs(meta.y - cam.y) + Math.abs(meta.x - cam.x) > .02) revisar = ultimoPunto;
+    if (revisar && !arrastre && !detalle && modo === 'biblioteca') {
+      ultimoPunto = revisar;
+      const id = apuntar();
+      pasar(id, revisar.x, revisar.y); sobrePestana = id ? null : apuntarPestana();
+      if (sobrePestana) lienzo.style.cursor = 'pointer';
+      revisar = false;
+    }
     dibujarTapas();
     moverLibros(dt);
     moverLlevado(dt);
@@ -750,6 +851,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     /** Detiene el dibujo cuando algo tapa la escena completa. */
     pausar: (si) => render.setAnimationLoop(si ? null : cuadro),
     graficos: (n) => { nivel = GRAFICOS[n] ?? GRAFICOS.alta; aplicarGraficos(); },
+    mueble: (m) => { mueble = m; },
+    arriba: () => { meta.y = 99; acotar(); },
     detectar, cargar, entrar, sincronizar, ordenar, elegir, cerrar, acercar,
     soltar: () => { if (llevado) { arrastre = null; dejar(); return true; } return false; },
     saltar: () => { if (carga) carga.saltar = true; },
@@ -757,7 +860,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     planoGeneral: (si) => {
       if (!si) { general = 0; meta.d = distBase; meta.x = 0; meta.y = 99; acotar(); return; }
       const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * 2, alto = techo - alturas.at(-1) + 1.6;
-      general = limitar(Math.max(alto / tan, (vano + 1.6) / (tan * camara.aspect * (1 - anchoPanel / innerWidth))) + 1.5, 11, 58);
+      general = limitar(Math.max(alto / tan, (vano + margen * 2 - .2) / (tan * camara.aspect * (1 - anchoPanel / innerWidth))) + 1.5, 11, 74);
       meta.d = general; meta.x = 0; meta.y = 0; acotar();
       meta.y = (techo + alturas.at(-1)) / 2 - .3;
     },
@@ -766,6 +869,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     desplazar: (x, y) => { meta.x += x; meta.y += y; acotar(); },
     panel: (px) => { anchoPanel = px; },
     info: () => ({ ...render.info.render, texturas: render.info.memory.textures, cam: { ...cam }, filas }),
+    /** Pestañas de fila en pantalla (para pruebas). */
+    pestanas: () => pestanas.map((m) => { const p = m.position.clone().project(camara); return { clave: m.userData.clave, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }),
     /** Posición en pantalla de un libro (para pruebas). */
     donde: (id) => { const p = libros.get(id)?.malla.position.clone().project(camara); return p && [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; },
   };

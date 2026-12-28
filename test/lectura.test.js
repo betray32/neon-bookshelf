@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AUTORES, perfilDe, reunir, tengo } from '../src/autores.js';
-import { BUSCADORES, buscadoresPara, esBusqueda, leerISBN } from '../src/catalogos.js';
+import { BUSCADORES, buscadoresPara, esBusqueda, leerISBN, sobreAutor, sobreLibro } from '../src/catalogos.js';
+import { afines, conPagina, contemporaneos, delMismoAutor, edadAl, haceCuanto } from '../src/detalle.js';
 import { limpiarLibro } from '../src/inventario.js';
 import { GUSTOS, perfilar, recomendar, temasDe } from '../src/recomendar.js';
 
@@ -63,4 +64,27 @@ test('página, temas e ISBN se guardan solo si existen', () => {
   assert.ok(!['pagina', 'temas', 'isbn'].some((c) => c in libro('a', 'b')));
   const l = libro('a', 'b', { pagina: 42, temas: ['amor', '<b>'], isbn: '9788437624747' });
   assert.deepEqual([l.pagina, l.temas, l.isbn], [42, ['amor'], '9788437624747']);
+});
+
+test('ficha ampliada: edad, antigüedad y libros relacionados', () => {
+  const levi = { nace: 1810, muere: 1875 };
+  assert.equal(edadAl(levi, '1860'), 50);
+  for (const x of ['', 'Hacia 1860', 'Siglo XIX', 'Obra de 1855–1870', 'En español, 1999', '1920', '1815']) assert.equal(edadAl(levi, x), null, x);
+  assert.equal(edadAl(undefined, '1860'), null);
+  assert.deepEqual(haceCuanto('1860', 2026), { anios: 166, vago: false });
+  assert.deepEqual(haceCuanto('Hacia el siglo VIII a. C.', 2026).vago, true);
+  assert.equal(haceCuanto('En español, 1999', 2026), null); assert.equal(haceCuanto('', 2026), null);
+  const l = (id, titulo, autor, escrito = '', genero = '') => ({ id, titulo, autor, escrito, genero, descripcion: '', biografia: '' });
+  const ls = [l('1', 'El idiota', 'Fiódor M. Dostoievski', '1869', 'Novela'), l('2', 'Crimen y castigo', 'Dostoyevski', '1866', 'Novela'), l('3', 'El idiota', 'Fiódor M. Dostoievski', '1869', 'Novela'), l('4', 'Resurrección', 'Lev N. Tolstói', '1899', 'Novela'), l('5', 'Dune', 'Frank Herbert', '1965', 'Ciencia ficción')];
+  assert.deepEqual(delMismoAutor(ls[0], ls).map((x) => x.id), ['2']);
+  assert.deepEqual(afines(ls[0], ls).map((x) => x.id), ['4']);
+  assert.ok(!conPagina('Anónimo') && !conPagina('') && conPagina('Jane Austen'));
+  const gente = reunir(ls), quien = (n) => gente.find((a) => a.nombre === n), juntos = contemporaneos(quien('Fiódor M. Dostoievski'), gente);
+  assert.equal(juntos[0].nombre, 'Lev N. Tolstói'); assert.ok(juntos.every((a) => a.nace < 1881 - 18 && a.nombre !== 'Fiódor M. Dostoievski'));
+});
+test('enlaces para leer más: solo direcciones permitidas', () => {
+  const viejo = sobreAutor({ nombre: 'Éliphas Lévi', muere: 1875 }, { hoy: 2026 }), nuevo = sobreAutor({ nombre: 'Han Kang', muere: null }, { hoy: 2026, ingles: true });
+  for (const x of [...viejo, ...nuevo, ...sobreLibro({ titulo: '¿Sueñan los androides? & más', autor: 'Dick' })]) assert.ok(esBusqueda(x.url), x.url);
+  assert.ok(viejo.some((x) => /gutenberg/.test(x.url)) && !nuevo.some((x) => /gutenberg|archive/.test(x.url)) && /en\.wikipedia/.test(nuevo[0].url));
+  assert.ok(!esBusqueda('https://es.wikipedia.org/wiki/Otra'));
 });
