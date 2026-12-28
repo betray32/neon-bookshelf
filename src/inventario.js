@@ -164,7 +164,7 @@ export function agrupar(libros, por, idioma = 'es') {
 /** "$12.990" son doce mil en pesos chilenos; "12.99" son doce con noventa y nueve en dólares. */
 export function leerPrecio(entrada, decimales) {
   const s = String(entrada ?? '').replace(/[^\d.,-]/g, '');
-  if (!s) return null;
+  if (!s) return String(entrada ?? '').trim() ? NaN : null;
   if (s.includes('-') || !/\d/.test(s)) return NaN;
   if (!decimales) return /[.,]\d{1,2}$/.test(s) && !/^\d{1,3}([.,]\d{3})+$/.test(s) ? NaN : Number(s.replace(/[.,]/g, ''));
   const m = s.match(/^(.*?)[.,](\d{1,2})$/);

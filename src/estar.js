@@ -1,6 +1,6 @@
 import { reunir } from './autores.js';
 import { animo, cielo, icono, luna } from './clima.js';
-import { h } from './dom.js';
+import { conservarFoco, h } from './dom.js';
 import { semilla } from './inventario.js';
 import { pintarPaisaje } from './paisajes.js';
 import { paisDe, vidaDe } from './panel-autores.js';
@@ -74,7 +74,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
     const r = await api.buscarRadios(q);
     hallazgos.replaceChildren(...(Array.isArray(r) && r.length ? r.map((x) => h('div', { className: 'e-fila' }, h('button', { className: 'texto', onclick: () => { const nueva = { nombre: x.nombre, es: x.detalle, en: x.detalle, url: x.url }; radio.guardar(nueva); hallazgos.replaceChildren(); campoRadio.value = ''; radio.tocar(nueva); } }, h('b', {}, x.nombre), h('span', {}, x.detalle)))) : [h('p', { className: 'nota' }, r?.error ? di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.') : di('Ninguna radio con ese nombre.', 'No station by that name.'))]));
   } }, campoRadio, h('button', { type: 'submit' }, di('Buscar', 'Search'))), hallazgos, listaRadios);
-  const abrirEmisoras = (si) => { emisoras.hidden = !si; botonLista.setAttribute('aria-expanded', String(si)); if (si) { pintarRadios(); listaRadios.querySelector('.elegida')?.scrollIntoView({ block: 'center' }); campoRadio.focus(); } else botonLista.focus(); };
+  const abrirEmisoras = (si) => { emisoras.hidden = !si; botonLista.setAttribute('aria-expanded', String(si)); if (si) { const libre = innerHeight - boton.parentElement.getBoundingClientRect().top + 10; emisoras.style.bottom = `${libre}px`; emisoras.style.maxHeight = `${Math.min(560, innerHeight - libre - 16)}px`; pintarRadios(); listaRadios.querySelector('.elegida')?.scrollIntoView({ block: 'center' }); campoRadio.focus(); } else botonLista.focus(); };
   const boton = h('button', { className: 'e-tocar', onclick: () => radio.alternar() }), botonLista = h('button', { className: 'texto e-suena', 'aria-expanded': 'false', onclick: () => abrirEmisoras(emisoras.hidden) });
   const pintarRadio = () => {
     const nombres = { apagada: di('Radio apagada', 'Radio off'), conectando: di('Conectando…', 'Connecting…'), sonando: di('En vivo', 'Live'), error: di('No respondió. Prueba otra.', 'No answer. Try another.') };
@@ -119,6 +119,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
   const teclas = (e) => {
     mover();
     if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && e.target.closest?.('select')) { e.stopImmediatePropagation(); return; } // cierra la lista
     if (e.key === 'Escape') { e.stopImmediatePropagation(); if (!emisoras.hidden) abrirEmisoras(false); else if (!document.fullscreenElement) cerrar(); return; }
     e.stopImmediatePropagation(); // el librero de atrás no debe reaccionar
     if (e.target.closest?.('input, select, button') || e.metaKey || e.ctrlKey) return;
@@ -136,7 +137,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
     h('input', { type: 'range', min: '0', max: '1', step: '.02', value: String(radio.volumen), 'aria-label': di('Volumen', 'Volume'), oninput: (e) => radio.subir(Number(e.target.value)) })),
   h('div', { className: 'e-opciones' }, h('label', {}, h('span', {}, di('Fondo', 'Background')), selector), otraFoto, archivo, h('label', { className: 'n-check' }, vigilia, di('No apagar la pantalla', 'Keep screen on')), pantalla, h('button', { onclick: cerrar }, di('Volver a la biblioteca', 'Back to the library'))));
   const app = document.getElementById('app');
-  app.inert = true; document.body.classList.add('estando'); document.body.append(el);
+  app.inert = true; document.body.classList.add('estando'); document.body.append(el); conservarFoco(el);
   addEventListener('keydown', teclas, true); el.addEventListener('pointermove', mover); el.addEventListener('pointerdown', mover); document.addEventListener('fullscreenchange', nombrarPantalla); document.addEventListener('visibilitychange', desvelar); radio.addEventListener('cambio', pintarRadio);
   const segundero = setInterval(marcar, 1000), cadaRato = setInterval(leerClima, 30 * 60e3);
   marcar(); nombrarPantalla(); pintarRadio(); usarFondo(fondo); pintarTarjetas(); leerClima(); desvelar(); mover(); el.focus();

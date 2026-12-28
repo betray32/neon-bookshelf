@@ -418,6 +418,7 @@ function agregar(datos = {}) {
 addEventListener('keydown', (e) => {
   if (!listo) { escena?.saltar(); return; }
   if (document.querySelector('dialog[open]')) return;
+  if (e.key === 'Escape' && e.target.closest?.('select')) return; // Escape cierra primero la lista, no lo que hay detrás
   if (e.key === 'Escape' && escena?.soltar()) return;
   if (e.key === 'Escape' && !panel.hidden) { if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); buscador.focus(); buscador.select(); return; }

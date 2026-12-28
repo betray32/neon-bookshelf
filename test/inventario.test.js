@@ -157,3 +157,10 @@ test('clima: cielo y luna', () => {
   assert.equal(cielo(0)[1], 'Despejado'); assert.equal(cielo(95)[2], 'tormenta');
   assert.ok(Math.abs(luna(new Date('2025-01-13T22:27Z')) - .5) < .03); // luna llena conocida
 });
+
+test('un precio con letras se rechaza en vez de borrar el que había', () => {
+  assert.ok(Number.isNaN(leerPrecio('abc', false)));
+  assert.ok(Number.isNaN(leerPrecio('$', false)));
+  assert.equal(leerPrecio('  ', false), null);
+  assert.equal(leerPrecio('$ 12.990', false), 12990);
+});

@@ -1,4 +1,4 @@
-import { LISTA_MONEDAS, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { LISTA_MONEDAS, conservarFoco, formatoMoneda, h, moneda, segmento } from './dom.js';
 import { panelClima } from './clima.js';
 import { aCSV, aniosDeCompra, gastos } from './inventario.js';
 import { panelJuegos } from './juegos/vistas.js';
@@ -8,12 +8,13 @@ import { panelParaTi } from './parati.js';
 import { IDIOMAS, elegirIdioma, idiomaActual, t } from './textos.js';
 
 function ventana(titulo, clase, contenido) {
-  const d = h('dialog', { className: clase, 'aria-label': titulo });
+  const d = h('dialog', { className: clase, 'aria-label': titulo, tabindex: '-1' });
   const cerrar = () => d.close();
   d.append(h('div', { className: 'ventana-barra' }, h('h2', {}, titulo), h('button', { onclick: cerrar }, t('cerrar'))), contenido(cerrar));
   d.addEventListener('close', () => d.remove());
   d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); });
   document.body.append(d);
+  conservarFoco(d);
   d.showModal();
   return d;
 }

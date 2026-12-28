@@ -1,4 +1,4 @@
-import { h, formatoMoneda, moneda, segmento, usaDecimales } from './dom.js';
+import { conSugerencias, h, formatoMoneda, moneda, segmento, usaDecimales } from './dom.js';
 import { COLORES, ESTADOS, POSICIONES, buscarRepetido, leerPrecio, limpiarLibro, tintaPara } from './inventario.js';
 import { idiomaActual, t } from './textos.js';
 
@@ -64,11 +64,15 @@ export function formulario(l, { esNuevo, buscador, libros, guardarPortada, previ
   const inicial = limpiarLibro({ color: COLORES[Math.floor(Math.random() * COLORES.length)], ...l, titulo: l.titulo || '-' });
   if (!l.titulo) inicial.titulo = '';
   const valores = (c) => [...new Set(libros.map((x) => x[c]).filter(Boolean))].sort((a, b) => a.localeCompare(b, idiomaActual(), { numeric: true }));
-  const lista = (c, extra = []) => h('datalist', { id: `lista-${c}` }, [...new Set([...valores(c), ...extra])].map((v) => h('option', { value: v })));
-  const campo = (c, props = {}) => h('label', { className: `campo campo-${c}` }, t(c),
-    h('input', { name: c, value: inicial[c], maxlength: '300', autocomplete: 'off', list: ['autor', 'editorial', 'genero', 'estante'].includes(c) ? `lista-${c}` : null, ...props }));
+  const campo = (c, props = {}) => {
+    const entrada = h('input', { name: c, value: inicial[c], maxlength: '300', autocomplete: 'off', 'aria-label': t(c), ...props });
+    const nodo = ['autor', 'editorial', 'genero', 'estante'].includes(c) ? conSugerencias(entrada, [...new Set([...valores(c), ...(c === 'genero' ? t('generos') : [])])]) : entrada;
+    return h('div', { className: `campo campo-${c}` }, h('span', { onclick: () => entrada.focus() }, t(c)), nodo);
+  };
   const fallo = h('p', { className: 'fallo', role: 'alert' });
   const color = h('input', { type: 'color', name: 'color', value: inicial.color, 'aria-label': t('color') });
+  const marcarColor = () => nodo.querySelectorAll('.colores button').forEach((b, i) => b.setAttribute('aria-pressed', String(COLORES[i] === color.value)));
+  color.addEventListener('input', marcarColor);
   const area = (c, rows) => h('label', { className: 'campo' }, t(c), h('textarea', { name: c, rows, maxlength: '3000' }, inicial[c]));
   let portada = inicial.portada, isbn = inicial.isbn;
   const archivo = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
@@ -116,9 +120,8 @@ export function formulario(l, { esNuevo, buscador, libros, guardarPortada, previ
   h('div', { className: 'campo' }, t('portada'), zonaPortada, archivo),
   area('descripcion', '5'), campo('escrito'), area('momento', '3'), area('biografia', '3'),
   h('div', { className: 'campo' }, t('color'), h('div', { className: 'colores' }, color, COLORES.map((c) =>
-    h('button', { type: 'button', 'aria-label': `${t('color')} ${c}`, style: { background: c }, onclick: () => { color.value = c; ver(); } })))),
+    h('button', { type: 'button', 'aria-label': `${t('color')} ${c}`, style: { background: c }, 'aria-pressed': String(c === inicial.color), onclick: () => { color.value = c; marcarColor(); ver(); } })))),
   h('label', { className: 'campo' }, t('grosor'), h('input', { type: 'range', name: 'grosor', min: '1', max: '5', step: '1', value: String(Math.round(inicial.grosor)) })),
-  lista('autor'), lista('editorial'), lista('genero', t('generos')), lista('estante'),
   fallo,
   h('div', { className: 'pie' },
     h('button', { className: 'primario' }, t('guardar')),
