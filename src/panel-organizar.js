@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { equis, h } from './dom.js';
 import { t } from './textos.js';
 
 const temaTexto = (idea, x) => (idea === 'mio' ? x || t('sin_genero') : idea === 'epoca' ? t(`epoca_${x}`) : idea === 'color' ? t(`tono_${x}`) : idea === 'lectura' ? t(`estado_${x}`) : idea === 'autor' ? x || t('sin_autor') : x || t('sin_genero'));
@@ -16,7 +16,7 @@ export function panelOrganizar({ ideas, idea, propuesta, notas, elegir, aplicar,
     notas.sinRepisa > 0 && t('notaSinRepisa', notas.sinRepisa),
   ].filter(Boolean);
   return h('article', { className: 'ficha organizar' },
-    h('div', { className: 'panel-barra' }, h('button', { className: 'derecha', 'data-foco': 'cerrar', onclick: cerrar }, t('cerrar'))),
+    h('div', { className: 'panel-barra' }, equis(t('cerrar'), cerrar, 'derecha')),
     h('h2', {}, t('organizarTitulo')),
     h('p', { className: 'nota' }, t(ideas.length ? 'organizarTexto' : 'organizarVacio')),
     ideas.length > 0 && h('div', { className: 'ideas', role: 'group', 'aria-label': t('organizarTitulo') }, ideas.map(({ id, movidos }) =>

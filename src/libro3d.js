@@ -101,8 +101,7 @@ function textura(lienzo, anisotropia) {
 const material = (map) => new THREE.MeshStandardMaterial({ map, color: '#d2d2d2', roughness: .5, metalness: .04 });
 
 /** Libro de la biblioteca. Con `conTapa` lleva además la portada, para verlo de frente. */
-export function crearLibro(l, anisotropia, conTapa = false) {
-  const { grosor, alto, s } = medidas(l);
+export function crearLibro(l, anisotropia, conTapa = false, { grosor, alto, s } = medidas(l)) {
   const H = 768, w = Math.round(grosor / alto * H), franja = 24;
   const k = conTapa ? 440 / 1400 : 0, c = Math.round(FONDO / alto * 1400 * k);
   const lienzo = document.createElement('canvas');

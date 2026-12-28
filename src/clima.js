@@ -1,4 +1,5 @@
 import { espera, h } from './dom.js';
+import { icono as dibujo } from './iconos.js';
 import { temasDe } from './recomendar.js';
 import { di, local } from './textos.js';
 
@@ -52,7 +53,7 @@ export function panelClima({ api, libros, abrirLibro }) {
     pedido++;
     const lista = h('div', { className: 'c-lugares', role: 'status' }), campo = h('input', { type: 'search', placeholder: di('Escribe tu ciudad', 'Type your city'), 'aria-label': di('Ciudad', 'City'), autocomplete: 'off' });
     const buscar = async (e) => { e.preventDefault(); if (campo.value.trim().length < 2) return; lista.replaceChildren(espera(di('Buscando…', 'Searching…'), true)); const r = await api.buscarLugar(campo.value.trim()); lista.replaceChildren(...(r?.error ? [di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.')] : r.length ? r.map((l) => h('button', { onclick: () => usar(l) }, h('b', {}, l.nombre), h('span', {}, [l.region, l.pais].filter(Boolean).join(', ')))) : [di('No encontré esa ciudad. Prueba con el nombre completo.', 'City not found. Try its full name.')])); };
-    zona.replaceChildren(h('div', { className: 'c-elegir' }, h('h3', {}, di('¿Desde dónde lees?', 'Where do you read from?')), aviso ? h('p', { className: 'error' }, aviso) : '',
+    zona.replaceChildren(h('div', { className: 'c-elegir' }, dibujo('clima'), h('h3', {}, di('¿Desde dónde lees?', 'Where do you read from?')), aviso ? h('p', { className: 'error' }, aviso) : '',
       h('form', { onsubmit: buscar }, campo, h('button', { className: 'primario', type: 'submit' }, di('Buscar', 'Search'))), lista,
       h('p', {}, di('O deja que la app lo estime según tu conexión a internet.', 'Or let the app estimate it from your internet connection.')),
       h('button', { onclick: async (e) => { e.target.disabled = true; lista.replaceChildren(espera(di('Estimando…', 'Estimating…'), true)); const r = await api.lugarPorConexion(); if (r?.error) { e.target.disabled = false; lista.replaceChildren(di('No se pudo estimar. Busca tu ciudad por nombre.', 'It could not be estimated. Search your city by name.')); } else usar(r); } }, di('Usar mi ubicación aproximada', 'Use my approximate location')),

@@ -7,7 +7,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import logo from './logo.svg?raw';
-import { FONDO, crearDetalle, crearLibro, medidas, soltar } from './libro3d.js';
+import { crearBaul, materialesBaul } from './baul.js';
+import { holguras, medidas as medidasDe } from './inventario.js';
+import { FONDO, crearDetalle, crearLibro, soltar } from './libro3d.js';
 
 export const NEONES = ['#4fb4ff', '#ff6fa8', '#ffb347', '#5ff0c0', '#a98bff', '#ff7a5c'];
 /** Cuánto trabajo se le pide a la tarjeta gráfica. `nitidez` es el tope de píxeles por punto y `minimo`, el piso aunque la pantalla pida menos. */
@@ -46,7 +48,7 @@ function tira(x0, x1, dentro, fuera, y0, y1) {
   return plana;
 }
 
-export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, alVoltear, alBajar, graficos, mueble = 'neon' }) {
+export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, alVoltear, alBajar, alBaul, alSobreBaul, alAbrirBaul, graficos, mueble = 'neon' }) {
   let nivel = GRAFICOS[graficos] ?? GRAFICOS.alta;
   const calmado = matchMedia('(prefers-reduced-motion: reduce)');
   const render = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -122,7 +124,10 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   // El librero claro: melamina blanca y puertas de vidrio. Las luces de sus repisas son cálidas.
   const blanco = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: .7, metalness: 0 }), vidrio = new THREE.MeshBasicMaterial({ map: reflejos(), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, side: THREE.DoubleSide }), tirador = new THREE.MeshStandardMaterial({ color: '#b9c0c9', roughness: .3, metalness: .8 });
   const compartidos = new Set([muro, blanco, vidrio, tirador]), CALIDA = new THREE.Color('#ffe6c7');
-  let margen = .9, cumbre = 0, bajo = false;
+  const luzBaul = new THREE.PointLight('#ffc67a', 0, 7, 1.4);
+  let baul = null, matBaul = null, sobreBaul = false, baulVisto = false, soltado = 0;
+  escena.add(luzBaul);
+  let bajoVista = -.95, margen = .9, cumbre = 0, bajo = false;
   let ultimoPunto = null, pestanas = [], sobrePestana = null, tubos = [], marcoNeon = null, filas = 1, alturas = [0], techo = 2.95, vano = ANCHO, movible = false, deFrente = false, encendidoDesde = 0, limiteX = 0, general = 0, corrido = 0;
   let modo = 'inicio', carga = null, reloj = 0, sobre = null, elegido = null, detalle = null;
   let distBase = 15, primeraVista = true, enfocado = false, ultimoGesto = 0, omitidos = 0, anchoPanel = 0;
@@ -133,7 +138,9 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   function acotar() {
     meta.d = limitar(meta.d, 6, Math.max(26, distBase * 1.5, general));
     const v = altoVisible(meta.d), barra = 112 / innerHeight * v;
-    const arriba = techo + barra - v / 2, abajo = alturas.at(-1) - .95 + v / 2;
+    const arriba = techo + barra - v / 2, 
+      // Con baúl, su base queda justo encima de los botones de abajo. Está más cerca que la pared, así que se ve más grande.
+      abajo = baul ? baul.y + v / 2 * (1 - 308 / innerHeight) * (1 - 2.65 / meta.d) : bajoVista + v / 2;
     cumbre = abajo > arriba ? (arriba + abajo) / 2 : arriba;
     meta.y = abajo > arriba ? cumbre : limitar(meta.y, abajo, arriba);
     limiteX = Math.max(0, vano / 2 + .9 - altoVisible(meta.d - 2.3) * camara.aspect / 2);
@@ -161,19 +168,21 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     sol.castShadow = nivel.sombras > 0;
     if (nivel.sombras) sol.shadow.mapSize.set(nivel.sombras, nivel.sombras);
     sol.shadow.map?.dispose(); sol.shadow.map = null; // se vuelve a crear del tamaño nuevo
-    focos.forEach((l, i) => { l.visible = i < nivel.luces; });
+    focos.forEach((l, i) => { l.visible = i < nivel.luces; }); luzBaul.visible = nivel.luces > 2;
     for (const r of [compositor.renderTarget1, compositor.renderTarget2]) { r.samples = nivel.muestras; r.dispose(); }
     medir();
   }
 
   /* ---------- Libros ---------- */
-  const firma = (l) => JSON.stringify([l.titulo, l.autor, l.color, l.tinta, l.grosor, l.portada]);
+  let engrosar = new Map(); // id -> factor con que su repisa queda llena
+  const medidas = (l) => { const m = medidasDe(l); m.grosor *= engrosar.get(l.id) ?? 1; return m; };
+  const firma = (l) => JSON.stringify([l.titulo, l.autor, l.color, l.tinta, l.grosor, l.portada, engrosar.get(l.id)]);
   const filaDe = new Map(); // fila -> tramo que ocupa
   const PILAS = ['izquierda', 'centro', 'derecha'];
   function poner(l, conTapa = false) {
     const viejo = libros.get(l.id), f = firma(l);
     if (viejo?.firma === f && (viejo.conTapa || !conTapa)) { viejo.libro = l; return viejo; }
-    const malla = crearLibro(l, anisotropia, conTapa);
+    const malla = crearLibro(l, anisotropia, conTapa, medidas(l));
     malla.userData.id = l.id;
     if (viejo) { malla.position.copy(viejo.malla.position); malla.rotation.copy(viejo.malla.rotation); malla.scale.copy(viejo.malla.scale); malla.visible = viejo.malla.visible; soltar(viejo.malla); }
     else { malla.scale.setScalar(.001); malla.position.set(meta.x, meta.y, meta.d * .6); }
@@ -184,7 +193,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   }
 
   async function cargar(lista, alProgreso) {
-    emblema.visible = true;
+    emblema.visible = true; engrosar = holguras(lista, ANCHO);
     modo = 'carga';
     carga = { total: lista.length, saltar: false, t0: reloj };
     const minimo = calmado.matches ? 0 : 2600, inicio = performance.now();
@@ -210,7 +219,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   function sincronizar(lista) {
     const ids = new Set(lista.map((l) => l.id));
     for (const [id, o] of libros) if (!ids.has(id)) { soltar(o.malla); libros.delete(id); }
-    lista.forEach(poner);
+    engrosar = holguras(lista, ANCHO);
+    lista.forEach((l) => poner(l));
     if (elegido && !ids.has(elegido)) cerrar(true);
   }
 
@@ -275,7 +285,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     }
   }
 
-  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null, quedar = false } = {}) {
+  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null, quedar = false, aparte = null } = {}) {
     for (const x of [...repisas.children]) { x.removeFromParent(); x.traverse((m) => { m.geometry?.dispose(); if (m.material && !compartidos.has(m.material)) { m.material.map?.dispose(); m.material.dispose(); } }); }
     const claro = mueble === 'claro', tabla = claro ? blanco : muro;
     tubos = []; pestanas = []; sobrePestana = null;
@@ -325,12 +335,15 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     const fines = [];
     for (const tr of tramos) fines[tr.fila] = Math.max(fines[tr.fila] ?? -ANCHO / 2, tr.x1);
     // El mueble se ajusta a la fila más larga cuando muestra la repisa real.
-    vano = conPilas ? limitar(Math.max(0, ...fines.map((f) => f + ANCHO / 2)) + 1, 13, ANCHO) : ANCHO;
+    vano = conPilas ? limitar(Math.max(0, ...fines.map((f) => f + ANCHO / 2)) - .5, 8, ANCHO) : ANCHO;
     if (quedar) vano = Math.max(vano, vanoAntes); // el mueble no cambia de ancho al mirar detrás
-    movible = conPilas && !fijo; margen = claro && conPilas ? 2 : .9;
+    movible = conPilas && !fijo; margen = conPilas ? (claro ? 1.5 : .6) : .9;
     // Las portadas piden luz más blanca y menos reflejo de neón para conservar sus colores.
     deFrente = portadas; sol.intensity = portadas ? 2.7 : fijo ? 2.3 : 1.5; ambiente.intensity = portadas || fijo ? 1.25 : .75;
     if (claro && portadas) { sol.intensity = 1.7; ambiente.intensity = .85; } // el blanco devuelve mucha más luz
+    const suelo = alturas.at(-1) - .6, enBaul = new Set(aparte?.libros.map((l) => l.id));
+    if (aparte) ponerBaul(aparte, suelo); else baul = null;
+    bajoVista = baul ? baul.y - .9 : alturas.at(-1) - .95;
     encuadrar();
     const corridos = fines.map((fin) => Math.max(0, (ANCHO / 2 - fin) / 2));
     const aLaVista = new Set([...libros].filter(([, o]) => o.meta?.escala).map(([id]) => id));
@@ -344,7 +357,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
           o.malla.position.set(p.x, p.y - (o.libro.posicion === 'atras' ? 0 : 1.7), p.z + (o.libro.posicion === 'atras' ? -.5 : .8));
           o.malla.rotation.set(0, p.giro, o.meta.vuelco); o.retardo = reloj + .16 + (o.lugar.x + ANCHO / 2) * .012;
         }
-      } else if (o.meta) o.meta = { ...o.meta, escala: 0 };
+      } else if (o.meta && !enBaul.has(id)) o.meta = { ...o.meta, escala: 0 };
       o.quieto = false;
     }
     for (const { ls, fila: f, atras } of escondidos) for (const l of ls) {
@@ -360,7 +373,6 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       const y = alturas[f];
       agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, y - .12, y), tabla);
     }
-    const suelo = alturas.at(-1) - .6;
     agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .3, -FONDO - .2, suelo, techo), tabla);
     agregar(tira(-vano / 2 - .4, vano / 2 + .4, -FONDO - .25, .1, techo, techo + .12), tabla);
     for (const s of [-1, 1]) { const a = s * (vano / 2 + .46); agregar(tira(a - .08, a + .08, -FONDO - .25, .14, suelo, techo + .12), tabla); }
@@ -393,10 +405,47 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     // Con una búsqueda, la cámara se acerca hasta que los resultados llenan la vista.
     const ancho = Math.max(0, ...fines.map((f) => f + ANCHO / 2));
     if (llevado && !puestos.has(llevado)) dejar();
-    if (quedar) { Object.assign(meta, vista); acotar(); return; } // se mira la misma repisa: la vista no se mueve
-    if (enfocar && tramos.length) { meta.d = limitar(Math.max((ancho / 2 + 1.5) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camara.aspect) + 1, (techo - alturas.at(-1) + .4) * 1.45 + 3.5), 8.5, distBase); meta.x = 0; enfocado = true; }
+    if (quedar || reloj < soltado) { soltado = 0; Object.assign(meta, vista); acotar(); return; } // se mira la misma repisa: la vista no se mueve
+    if (enfocar && tramos.length) { meta.d = limitar(Math.max((ancho / 2 + 1.5) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camara.aspect) + 1, (techo - bajoVista - .55) * 1.45 + 3.5), 8.5, distBase); meta.x = 0; enfocado = true; }
     else if (enfocado) { meta.d = distBase; meta.x = 0; enfocado = false; }
     if (primeraVista) { primeraVista = false; meta.y = 99; acotar(); Object.assign(cam, meta); } else { meta.y = 99; acotar(); }
+  }
+
+  /* ---------- Baúl: al pie del librero, es la entrada a lo que no está en él (cofre.js muestra lo de adentro) ---------- */
+  function ponerBaul({ nombre, libros: ls }, suelo) {
+    matBaul ??= materialesBaul(render);
+    for (const m of Object.values(matBaul)) compartidos.add(m);
+    const y = suelo - 4.2, p = enPared(0, y, 1.5), ancho = Math.min(6.4, vano - 2); // delante del librero, para que la tapa abierta no quede debajo
+    baul = { ...crearBaul({ ancho, nombre, mat: matBaul, claro: mueble === 'claro' }), y, p, a: baul?.a ?? 0, va: 0, abierto: baul?.abierto ?? false, cierra: baul?.cierra ?? 0 };
+    baul.grupo.position.set(p.x, p.y, p.z); repisas.add(baul.grupo); baul.mover(baul.a, reloj);
+    // Los libros esperan adentro, sin verse: salen de ahí al elegirlos.
+    for (const { id } of ls) {
+      const o = libros.get(id);
+      o.lugar = { x: 0, y: 0, baul: true };
+      o.meta = { ...p, y: y + 1, escala: 0, frente: 0, vuelco: 0 };
+      if (o.malla.scale.x < .05) o.malla.position.set(p.x, y + 1, p.z);
+    }
+  }
+  function apuntarBaul() {
+    if (!baul || general) return false;
+    rayo.setFromCamera(punto, camara);
+    return rayo.intersectObject(baul.zona, false).length > 0;
+  }
+  function moverBaul(dt) {
+    const visto = !!baul && !general && !detalle && modo === 'biblioteca' && meta.y - altoVisible(meta.d) / 2 < baul.y + .5;
+    if (visto !== baulVisto) alBaul?.(baulVisto = visto);
+    luzBaul.intensity = baul ? Math.min(1, baul.a) ** 2 * 3.2 : 0;
+    if (!baul) return;
+    if (baul.cierra && reloj > baul.cierra) { baul.cierra = 0; baul.abierto = false; }
+    const hacia = baul.abierto ? 1 : sobreBaul && !detalle ? .1 : 0;
+    if (calmado.matches) { baul.a = suave(baul.a, hacia, 30, dt); baul.va = 0; }
+    else {
+      baul.va += ((hacia - baul.a) * (hacia < baul.a ? 46 : 60) - baul.va * 9.5) * dt; baul.a += baul.va * dt;
+      if (baul.a < 0) { baul.a = 0; baul.va *= -.28; } // la tapa rebota apenas al caer
+    }
+    if (Math.abs(baul.va) > .01) ultimoGesto = Math.max(ultimoGesto, reloj - 3);
+    baul.mover(baul.a, calmado.matches ? 0 : reloj);
+    luzBaul.position.set(baul.p.x, baul.p.y + 1.5, baul.p.z - .75);
   }
 
   /** Vidrio casi invisible con dos reflejos en diagonal. */
@@ -475,6 +524,10 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   }
   /** El lugar más cercano al puntero: al lado de un libro de pie, dentro de una pila o encima de los demás. */
   function buscarDestino() {
+    // Sobre el baúl, la tapa se abre para recibir el libro.
+    const caja = apuntarBaul();
+    if (baul) baul.abierto = caja;
+    if (caja) { destino = { baul: true }; marca.visible = false; return; }
     let mejor = null;
     const px = (punto.x + 1) / 2 * innerWidth, py = (1 - punto.y) / 2 * innerHeight;
     for (const [id, o] of libros) {
@@ -558,7 +611,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     if (llevado) {
       const id = llevado, d = a?.movido && destino;
       dejar();
-      if (d) alSoltar(id, d);
+      if (baul) baul.cierra = reloj + .7;
+      if (d) { soltado = reloj + 4; alSoltar(id, d); }
       return;
     }
     if (!a || a.movido || modo !== 'biblioteca') { if (modo === 'biblioteca') pasar(null); return; }
@@ -567,7 +621,8 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     const id = apuntar();
     if (id) { alElegir(id); return; }
     const m = apuntarPestana();
-    if (m) alVoltear(m.userData.clave);
+    if (m) { alVoltear(m.userData.clave); return; }
+    if (apuntarBaul()) alAbrirBaul?.();
   });
   lienzo.addEventListener('pointercancel', () => { arrastre = null; clearTimeout(espera); dejar(); });
   lienzo.addEventListener('pointerleave', () => { revisar = false; ultimoPunto = null; if (!arrastre) pasar(null); });
@@ -676,9 +731,9 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       if (o.vuelo && o.meta?.escala) { seguirVuelo(o); continue; }
       if (o.quieto || !o.meta || reloj < o.retardo || id === llevado) continue;
       const m = o.malla, d = o.meta, activo = id === sobre;
-      const fuera = activo ? .8 : 0;
+      const fuera = activo ? .8 : 0, sube = activo ? .14 : 0;
       const x = d.x + Math.sin(d.giro) * fuera, z = d.z + Math.cos(d.giro) * fuera, k = calmado.matches ? 60 : activo ? 14 : 5.5;
-      m.position.set(suave(m.position.x, x, k, dt), suave(m.position.y, d.y + (activo ? .14 : 0), k, dt), suave(m.position.z, z, k, dt));
+      m.position.set(suave(m.position.x, x, k, dt), suave(m.position.y, d.y + sube, k, dt), suave(m.position.z, z, k, dt));
       // Vuelve por el camino más corto después de girar en la carga.
       const vueltas = Math.PI * 2, base = d.giro + d.frente, giro = base + Math.round((m.rotation.y - base) / vueltas) * vueltas;
       m.rotation.y = suave(m.rotation.y, giro, k, dt); m.rotation.z = suave(m.rotation.z, d.vuelco, k, dt);
@@ -686,7 +741,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       // Al salir de la vista se desliza primero y se achica después.
       m.scale.setScalar(d.sale ? Math.max(.001, suave(m.scale.x, -.35, k * .6, dt)) : suave(m.scale.x, Math.max(d.escala, .001), k * 1.3, dt));
       if (id !== elegido) m.visible = d.escala > 0 || m.scale.x > .02;
-      o.quieto = Math.abs(m.position.x - x) + Math.abs(m.position.y - d.y - (activo ? .14 : 0)) + Math.abs(m.position.z - z) + Math.abs(m.rotation.y - giro) + Math.abs(m.rotation.z - d.vuelco) + Math.abs(m.scale.x - d.escala) < .002;
+      o.quieto = Math.abs(m.position.x - x) + Math.abs(m.position.y - d.y - sube) + Math.abs(m.position.z - z) + Math.abs(m.rotation.y - giro) + Math.abs(m.rotation.z - d.vuelco) + Math.abs(m.scale.x - d.escala) < .002;
     }
   }
 
@@ -791,7 +846,10 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       ultimoPunto = revisar;
       const id = apuntar();
       pasar(id, revisar.x, revisar.y); sobrePestana = id ? null : apuntarPestana();
-      if (sobrePestana) lienzo.style.cursor = 'pointer';
+      const b = !id && !sobrePestana && apuntarBaul();
+      if (b !== sobreBaul || b) alSobreBaul?.(b, revisar.x, revisar.y);
+      sobreBaul = b;
+      if (sobrePestana || b) lienzo.style.cursor = 'pointer';
       revisar = false;
     }
     dibujarTapas();
@@ -799,6 +857,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     moverLlevado(dt);
     moverDetalle(dt);
     encender();
+    moverBaul(dt);
     const s = libros.get(sobre);
     luzLibro.intensity = suave(luzLibro.intensity, s ? 1.6 : 0, 10, dt);
     if (s) luzLibro.position.copy(s.malla.position).add(v.set(Math.sin(s.meta.giro) * 1.7, .3, Math.cos(s.meta.giro) * 1.7));
@@ -859,13 +918,15 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     /** Aleja la vista hasta mostrar el librero completo junto al panel. */
     planoGeneral: (si) => {
       if (!si) { general = 0; meta.d = distBase; meta.x = 0; meta.y = 99; acotar(); return; }
-      const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * 2, alto = techo - alturas.at(-1) + 1.6;
+      const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * 2, alto = techo - bajoVista + .65;
       general = limitar(Math.max(alto / tan, (vano + margen * 2 - .2) / (tan * camara.aspect * (1 - anchoPanel / innerWidth))) + 1.5, 11, 74);
       meta.d = general; meta.x = 0; meta.y = 0; acotar();
-      meta.y = (techo + alturas.at(-1)) / 2 - .3;
+      meta.y = (techo + bajoVista) / 2 + .17;
     },
     volando: () => [...libros.values()].some((o) => o.vuelo),
     inicio: () => { meta.d = distBase; meta.x = 0; meta.y = 99; acotar(); },
+    /** Levanta o baja la tapa y dice en qué parte de la pantalla está el baúl. */
+    baul: (si) => { if (!baul) return null; baul.abierto = si; baul.cierra = 0; ultimoGesto = reloj; v.set(baul.p.x, baul.p.y + 1, baul.p.z + 1).project(camara); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
     desplazar: (x, y) => { meta.x += x; meta.y += y; acotar(); },
     panel: (px) => { anchoPanel = px; },
     info: () => ({ ...render.info.render, texturas: render.info.memory.textures, cam: { ...cam }, filas }),

@@ -13,6 +13,8 @@
 - **Organize** with previews that fly every book into a new order: by author, category, period or color. Your own order stays saved.
 - **Set aside** books that are for sale, in rotation, lent out or to give away.
 - **Choose a bookcase** in Settings: neon, or white with glass doors.
+- **Choose a look** in Settings: modern, or the classic glossy blue.
+- **Keep books you are lending, selling or giving away in a trunk** at the foot of the bookcase. Open it to see them full screen.
 - **Read** when each book was written, what the author was doing then, and who they were.
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
 - **Add books by** title, author, ISBN or barcode (camera, photo or USB scanner). Details come from Open Library, with a publisher filter, and you can correct everything. Paste, drag or photograph the cover and straighten it.

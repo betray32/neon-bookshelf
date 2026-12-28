@@ -1,5 +1,7 @@
-import { LISTA_MONEDAS, conservarFoco, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { LISTA_MONEDAS, conservarFoco, equis, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { apariencia, vestirApp } from './apariencia.js';
 import { panelClima } from './clima.js';
+import { icono } from './iconos.js';
 import { aCSV, aniosDeCompra, gastos } from './inventario.js';
 import { panelJuegos } from './juegos/vistas.js';
 import { panelNoticias } from './noticias.js';
@@ -10,7 +12,7 @@ import { IDIOMAS, di, elegirIdioma, idiomaActual, lugarDe, t } from './textos.js
 function ventana(titulo, clase, contenido) {
   const d = h('dialog', { className: clase, 'aria-label': titulo, tabindex: '-1' });
   const cerrar = () => d.close();
-  d.append(h('div', { className: 'ventana-barra' }, h('h2', {}, titulo), h('button', { onclick: cerrar }, t('cerrar'))), contenido(cerrar));
+  d.append(h('div', { className: 'ventana-barra' }, h('h2', {}, titulo), equis(t('cerrar'), cerrar)), contenido(cerrar));
   d.addEventListener('close', () => d.remove());
   d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); });
   document.body.append(d);
@@ -22,7 +24,7 @@ function ventana(titulo, clase, contenido) {
 /* ---------- Lista ---------- */
 
 export function abrirLista(obtener, abrir) {
-  const columnas = ['titulo', 'autor', 'genero', 'estante', 'estado', 'estrellas'];
+  const columnas = ['titulo', 'autor', 'genero', 'estante', 'estado', 'estrellas'].filter((c) => !['estado', 'estrellas'].includes(c) || obtener().some((l) => l[c]));
   let por = 'titulo', sentido = 1;
   ventana(t('lista'), 'ancha', (cerrar) => {
     const tabla = h('table');
@@ -33,8 +35,8 @@ export function abrirLista(obtener, abrir) {
         h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { scope: 'col', 'aria-sort': c === por ? (sentido > 0 ? 'ascending' : 'descending') : 'none' },
           h('button', { className: 'texto', 'data-col': c, onclick: () => { sentido = c === por ? -sentido : 1; por = c; pintar(); tabla.querySelector(`[data-col=${c}]`).focus(); } }, t(c), c === por ? (sentido > 0 ? ' ↑' : ' ↓') : ''))))),
         h('tbody', {}, filas.map((l) => h('tr', {},
-          h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, h('i', { style: { background: l.color } }), l.titulo)),
-          h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, lugarDe(l)), h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
+          h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '', loading: 'lazy' }) : h('i', { style: { background: l.color } }), l.titulo)),
+          h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, lugarDe(l)), columnas.includes('estado') && h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), columnas.includes('estrellas') && h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
     };
     pintar();
     return h('div', { className: 'desliza' }, tabla);
@@ -46,7 +48,7 @@ export function abrirLista(obtener, abrir) {
 export function abrirGastos(libros) {
   const anios = aniosDeCompra(libros);
   ventana(t('gastos'), 'media', () => {
-    if (!anios.length) return h('div', { className: 'sin-datos' }, h('h3', {}, t('sinCompras')), h('p', {}, t('sinComprasTexto')));
+    if (!anios.length) return h('div', { className: 'sin-datos' }, icono('gastos'), h('h3', {}, t('sinCompras')), h('p', {}, t('sinComprasTexto')));
     const zona = h('div', { className: 'gastos' });
     const ver = (anio) => zona.replaceChildren(...panelGastos(libros, anios, anio, ver));
     ver(anios[0]);
@@ -106,10 +108,15 @@ export function abrirJuegos({ libros, alCerrar }) {
 
 export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiarGraficos, alDetectarGraficos, mueble, alCambiarMueble, alCambiarIdioma, alCambiarCarpeta }) {
   const d = ventana(t('ajustes'), 'chica', () => {
+    // Se ve al instante, así que la ventana queda abierta para comparar.
+    const looks = h('div');
+    const pintarLooks = () => looks.replaceChildren(segmento('apariencia', di('Apariencia', 'Look'), [['moderna', di('Moderna', 'Modern')], ['clasica', di('Clásica', 'Classic')]], apariencia(), (x) => { vestirApp(x); pintarLooks(); looks.querySelector('[aria-pressed=true]').focus(); }));
+    pintarLooks();
     const ruta = h('code');
     api.carpeta().then((r) => { ruta.textContent = r.carpeta ?? ''; });
     return h('div', { className: 'ajustes' },
       h('div', { className: 'campo' }, t('idioma'), segmento('idioma', t('idioma'), IDIOMAS.map((i) => [i, { es: 'Español', en: 'English' }[i]]), idiomaActual(), (i) => { elegirIdioma(i); alCambiarIdioma(); d.close(); })),
+      h('div', { className: 'campo' }, di('Apariencia', 'Look'), looks),
       h('div', { className: 'campo' }, di('Librero', 'Bookcase'), segmento('mueble', di('Librero', 'Bookcase'), [['neon', di('Neón', 'Neon')], ['claro', di('Blanco', 'White')]], mueble, (m) => { alCambiarMueble(m); d.close(); }), h('p', { className: 'nota' }, di('El blanco tiene dos puertas de vidrio; se ven abiertas en Lomos. Tus libros quedan en el mismo orden.', 'The white one has two glass doors, shown open in Spines. Your books keep their order.'))),
       h('div', { className: 'campo' }, t('graficos'), segmento('graficos', t('graficos'), niveles.map((n) => [n, t(`graficos_${n}`)]), graficos, (n) => { alCambiarGraficos(n); d.close(); }), h('p', { className: 'nota' }, t('graficosTexto')),
         h('div', { className: 'pie' }, h('button', { 'data-foco': 'detectar', onclick: () => { d.close(); alDetectarGraficos(); } }, t('detectar')))),

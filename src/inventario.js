@@ -5,7 +5,7 @@ export const TEXTOS_LARGOS = ['descripcion', 'momento', 'biografia', 'notas'];
 /** De pie, acostado sobre los demás en una de tres pilas, o guardado en la fila de atrás. */
 export const POSICIONES = ['', 'izquierda', 'centro', 'derecha', 'atras'];
 /** Por qué un libro no está en el estante; solo vale si no tiene repisa. */
-export const FUERA = ['', 'vender', 'rotacion', 'prestado', 'regalar'];
+export const FUERA = ['', 'vender', 'rotacion', 'prestado', 'regalar', 'sinuso'];
 export const esPortada = (v) => /^[\w-]{1,80}\.jpg$/.test(v);
 export const ESTADOS = ['', 'pendiente', 'leyendo', 'leido'];
 export const COLORES = ['#23477a', '#5a7da2', '#7b2f3c', '#2f5d50', '#cb9d45', '#4a2a7c', '#dad3cb', '#1b1b20'];
@@ -26,6 +26,22 @@ export function semilla(s) {
 export function medidas(l) {
   const s = semilla(l.id);
   return { grosor: .13 + l.grosor * .085 + (s % 7) * .006, alto: 2.08 + ((s >>> 4) % 9) * .055, s };
+}
+
+/**
+ * Cuánto engrosar los libros de pie de cada repisa para que llene el librero, como en casa: el grosor anotado es aproximado.
+ * Devuelve id -> factor. Una repisa a medio llenar queda como está.
+ */
+export function holguras(libros, tope = 21) {
+  const filas = new Map(), r = new Map();
+  for (const l of libros) if (l.estante && !l.posicion) filas.set(l.estante, [...(filas.get(l.estante) ?? []), l]);
+  const anchos = new Map([...filas].map(([k, ls]) => [k, ls.reduce((s, l) => s + medidas(l).grosor + .012, 0)]));
+  const lleno = Math.max(0, ...[...anchos.values()].filter((a) => a <= tope));
+  for (const [k, ls] of filas) {
+    const f = Math.floor((lleno - ls.length * .012) / (anchos.get(k) - ls.length * .012) * 100) / 100;
+    if (f > 1.01 && f <= 1.5) for (const l of ls) r.set(l.id, f);
+  }
+  return r;
 }
 
 const texto = (v, max = 300) => (['string', 'number'].includes(typeof v) ? String(v).trim().slice(0, max) : '');

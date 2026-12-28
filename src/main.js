@@ -1,9 +1,12 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './estilos.css';
+import './clasico.css';
+import { vestirApp } from './apariencia.js';
 import { preguntar } from './preguntar.js';
 import { h, segmento, ventanaDeArriba } from './dom.js';
 import { crearEscena, NEONES, NIVELES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
+import { icono } from './iconos.js';
 import { motivoDe, AGRUPACIONES, agrupar, buscar, cambiarRepisa, fusionar, moverLibro, porAutor, semilla } from './inventario.js';
 import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
 import { panelOrganizar } from './panel-organizar.js';
@@ -12,6 +15,7 @@ import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
 import { radio } from './radio.js';
 import { enlazar, abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
+import { abrirCofre } from './cofre.js';
 import { flechaArriba, volverArriba } from './arriba.js';
 import { di, elegirIdioma, idiomaActual, idiomaInicial, lugarDe, t } from './textos.js';
 
@@ -108,6 +112,8 @@ const nombreGrupo = (clave, por) => {
   return motivo ? t(`fuera_${motivo}`) : clave || t(`sin_${por}`);
 };
 
+let enElBaul = []; // [{ clave, libros }], por motivo
+const nombreEnBaul = (clave) => (motivoDe(clave) ? nombreGrupo(clave, 'estante') : di('Por decidir', 'Undecided'));
 const detras = new Set(); // repisas que muestran su fila de atrás
 function ordenar(vuelo = null, quedar = false) {
   // Al organizar se muestra siempre el librero, con la idea elegida o como está hoy.
@@ -115,7 +121,11 @@ function ordenar(vuelo = null, quedar = false) {
   const colores = new Map(agrupar(estado.libros, por, idiomaActual()).map((g, i) => [g.clave, NEONES[i % NEONES.length]]));
   const buscando = !!q.trim(), hallados = buscar(libros, q);
   const comoEnCasa = vista === 'lomos' && por === 'estante' && !buscando;
-  const repisas = agrupar(buscando || por === 'estante' ? hallados : porAutor(hallados, idiomaActual()), por, idiomaActual());
+  // Lo que no está en el librero va aparte, en un baúl. Sin repisas anotadas, o al buscar, no hay nada que separar.
+  const conRepisas = !buscando && libros.some((l) => l.estante), sueltos = libros.filter((l) => !l.estante && !l.fuera).length <= 40;
+  const enBaul = (l) => conRepisas && !l.estante && (!!l.fuera || sueltos), dentro = hallados.filter((l) => !enBaul(l));
+  const aparte = agrupar(hallados.filter(enBaul), 'estante', idiomaActual());
+  const repisas = agrupar(buscando || por === 'estante' ? dentro : porAutor(dentro, idiomaActual()), por, idiomaActual());
   const abierto = estado.libros.find((l) => l.id === estado.abierto);
   if (abierto) detras[abierto.posicion === 'atras' ? 'add' : 'delete'](abierto.estante); // el libro abierto siempre está a la vista
   // Se ve una fila por repisa, como en casa; la pestaña trae la otra. Al organizar se ven las dos, la de atrás debajo.
@@ -124,8 +134,13 @@ function ordenar(vuelo = null, quedar = false) {
     return { ...g, atras: verAtras, libros: verAtras ? atras : delante, ocultos: verAtras ? delante : atras };
   }) : repisas.flatMap((g) => [false, true].map((atras) => ({ ...g, atras, libros: g.libros.filter((l) => (l.posicion === 'atras') === atras) }))).filter((g) => g.libros.length);
   visibles = grupos.flatMap((g) => (g.ocultos?.length && g.atras ? [...g.ocultos, ...g.libros] : [...g.libros, ...(g.ocultos ?? [])]));
+  const enLibrero = visibles.length;
+  enElBaul = aparte;
+  visibles.push(...aparte.flatMap((g) => g.libros));
   escena?.ordenar(grupos.map((g) => ({ nombre: g.atras ? t('filaAtras', nombreGrupo(g.clave, por)) : nombreGrupo(g.clave, por), color: colores.get(g.clave), libros: g.libros, ocultos: g.ocultos, pestana: g.ocultos?.length ? { clave: g.clave, atras: g.atras, texto: g.atras ? di('Volver adelante', 'Back to front') : di(`${g.ocultos.length} detrás`, `${g.ocultos.length} behind`) } : null })), {
-    filaPropia: comoEnCasa && visibles.length / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo, quedar,
+    // En casa el baúl está siempre, aunque vacío, para poder echarle libros.
+    aparte: conRepisas && (aparte.length || comoEnCasa) ? { nombre: di('Fuera del librero', 'Off the shelf'), libros: aparte.flatMap((g) => g.libros) } : null,
+    filaPropia: comoEnCasa && enLibrero / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo, quedar,
   });
   ayuda.textContent = t(comoEnCasa ? 'ayudaRepisa' : 'ayuda');
   contador.textContent = estado.q.trim() ? t('resultados', visibles.length) : t('libros', estado.libros.length);
@@ -154,6 +169,20 @@ const etiqueta = h('div', { className: 'etiqueta', 'aria-hidden': 'true' });
 const ayuda = h('p', { className: 'ayuda' });
 const barra = h('header', { className: 'barra' });
 const arriba = h('button', { className: 'relieve arriba', hidden: true, onclick: () => { escena?.arriba(); barra.querySelector('[data-foco=vista-portadas]')?.focus({ preventScroll: true }); } });
+const abreBaul = h('button', { type: 'button', className: 'relieve abre-baul', hidden: true, onclick: () => mirarBaul() });
+const irAlBaul = (id, fuera) => reubicar(id, (ls) => cambiarRepisa(ls, id, '', fuera));
+/** Abre el baúl a pantalla completa. Al elegir un libro se esconde y vuelve al cerrar la ficha. */
+let volverAlBaul = false;
+async function mirarBaul(caen = true) {
+  if (document.querySelector('dialog[open]')) return;
+  const origen = escena?.baul(true);
+  etiqueta.classList.remove('visible');
+  if (caen && !matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 420)); // la tapa alcanza a levantarse
+  abrirCofre({ grupos: enElBaul.map((g) => ({ clave: g.clave, nombre: nombreEnBaul(g.clave), libros: g.libros })), origen, caen,
+    alElegir: (id) => { volverAlBaul = true; escena?.pausar(false); escena?.baul(false); abrir(id); },
+    alAbrir: () => escena?.pausar(true), alCerrar: () => { escena?.pausar(false); escena?.baul(false); abreBaul.focus({ preventScroll: true }); } });
+}
+vestirApp();
 const muelle = h('nav', { className: 'muelle' });
 const controles = h('div', { className: 'controles' });
 const buscador = h('input', { type: 'search', id: 'buscador', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-controls': 'sugerencias', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
@@ -162,27 +191,27 @@ let marcada = -1, esperaBusqueda;
 
 function pintarBarra() {
   arriba.replaceChildren(...flechaArriba());
+  abreBaul.textContent = di('Abrir el baúl', 'Open the trunk');
   buscador.placeholder = t('buscar');
   buscador.setAttribute('aria-label', t('buscar'));
   sugerencias.setAttribute('aria-label', t('buscar'));
   barra.replaceChildren(
     h('div', { className: 'marca' }, h('img', { src: logoUrl, alt: '' }), h('div', {}, h('h1', {}, __NOMBRE__), contador)),
-    h('div', { className: 'busqueda' }, buscador, sugerencias),
-    segmento('vista', t('vista'), [...Object.keys(VISTAS), 'organizar'].map((v) => [v, t(`vista_${v}`)]), estado.vista, cambiarVista),
+    h('div', { className: 'busqueda' }, icono('buscar'), buscador, sugerencias),
+    segmento('vista', t('vista'), [...Object.keys(VISTAS), 'organizar'].map((v) => [v, [icono(v), t(`vista_${v}`)]]), estado.vista, cambiarVista),
     h('label', { className: 'orden' }, h('span', {}, t('agrupar')),
       h('select', { onchange: (e) => { estado.por = e.target.value; localStorage.setItem(`agrupar-${estado.vista}`, estado.por); ordenar(); } },
         AGRUPACIONES.map((a) => h('option', { value: a, selected: a === estado.por }, t(`grupo_${a}`))))),
     h('nav', {},
-      h('button', { className: 'relieve', onclick: () => abrirLista(() => visibles, abrir) }, t('lista')),
-      h('button', { className: 'relieve', onclick: () => abrirGastos(estado.libros) }, t('gastos')),
-      h('button', { className: 'relieve', onclick: ajustes }, t('ajustes')),
-      h('button', { className: 'primario', onclick: () => agregar() }, t('agregar'))));
+      h('div', { className: 'grupo' }, [['lista', () => abrirLista(() => visibles, abrir)], ['gastos', () => abrirGastos(estado.libros)], ['ajustes', ajustes]].map(([k, onclick]) =>
+        h('button', { 'aria-label': t(k), title: t(k), onclick: () => onclick() }, icono(k), h('span', {}, t(k))))),
+      h('button', { className: 'primario', 'aria-label': t('agregar'), onclick: () => agregar() }, icono('agregar'), h('span', {}, t('agregar')))));
   muelle.setAttribute('aria-label', t('secciones'));
-  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, t(s))));
+  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, icono(s), t(s))));
   controles.replaceChildren(sonando,
     h('button', { onclick: () => escena?.inicio() }, t('inicio')),
-    h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, '−'),
-    h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, '+'));
+    h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, icono('menos')),
+    h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, icono('agregar')));
 }
 
 // Si la radio sigue al salir de Estar, se puede pausar desde aquí.
@@ -379,6 +408,8 @@ async function cerrarPanel() {
   document.body.classList.remove('con-panel');
   escena?.cerrar();
   if (organizaba) { ordenar(); escena?.planoGeneral(false); }
+  else if (volverAlBaul && enElBaul.length) mirarBaul(false);
+  volverAlBaul = false;
 }
 
 let edicion = null;
@@ -493,10 +524,12 @@ async function iniciar() {
   ]);
   try {
     escena = crearEscena(document.getElementById('escena'), {
-      graficos: graficos(), mueble: mueble(), alBajar: (si) => { arriba.hidden = !si; },
+      graficos: graficos(), mueble: mueble(), alBajar: (si) => { arriba.hidden = !si; }, alAbrirBaul: () => { if (!estado.editando && !estado.organizando) mirarBaul(); },
+      alBaul: (si) => { abreBaul.hidden = !si; ayuda.classList.toggle('con-baul', si); },
+      alSobreBaul: (si, x, y) => { etiqueta.classList.toggle('visible', !!si); if (!si) return; etiqueta.replaceChildren(h('b', {}, di('Fuera del librero', 'Off the shelf')), ...(enElBaul.length ? enElBaul.map((g) => h('span', {}, `${nombreEnBaul(g.clave)}: ${g.libros.length}`)) : [h('span', {}, di('Está vacío. Arrastra un libro hasta aquí.', 'It is empty. Drag a book here.'))])); etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 60 - 24 * (enElBaul.length + 2))}px)`; },
       alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando && !estado.organizando) abrir(id); },
       alCerrar: () => { if (!estado.organizando) cerrarPanel(); },
-      alSoltar: (id, destino) => reubicar(id, (ls) => moverLibro(ls, id, destino)),
+      alSoltar: (id, destino) => destino.baul ? irAlBaul(id) : reubicar(id, (ls) => moverLibro(ls, id, destino)),
       alVoltear: (clave) => { if (!detras.delete(clave)) detras.add(clave); ordenar(null, true); },
       alMover: () => { ayuda.classList.add('vista'); },
       alPasar: (id, x, y) => {
@@ -521,7 +554,7 @@ async function iniciar() {
   }
   listo = true;
   pintarBarra();
-  app.append(barra, vacio, panel, muelle, controles, arriba, ayuda, etiqueta);
+  app.append(barra, vacio, panel, muelle, controles, arriba, abreBaul, ayuda, etiqueta);
   document.body.classList.add('lista');
   ordenar();
   escena?.entrar();

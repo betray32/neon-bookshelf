@@ -1,4 +1,4 @@
-import { conSugerencias, espera, h, formatoMoneda, moneda, segmento, usaDecimales } from './dom.js';
+import { conSugerencias, equis, espera, h, formatoMoneda, moneda, segmento, usaDecimales } from './dom.js';
 import { editorialConocida } from './ediciones.js';
 import { COLORES, ESTADOS, FUERA, POSICIONES, buscarRepetido, esMismoLibro, leerPrecio, esFecha, limpiarLibro, normalizar, tintaPara } from './inventario.js';
 import { ajustarEsquinas, comoPortada, imagenDe, tomarFoto } from './portada.js';
@@ -46,7 +46,7 @@ export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, editar, cerr
       h('button', { className: 'icono', 'aria-label': t('anterior'), title: t('anterior'), 'data-foco': 'ant', onclick: () => mover(-1) }, '‹'),
       h('button', { className: 'icono', 'aria-label': t('siguiente'), title: t('siguiente'), 'data-foco': 'sig', onclick: () => mover(1) }, '›'),
       h('button', { className: 'derecha', 'data-foco': 'editar', onclick: editar }, t('editar')),
-      h('button', { className: 'texto', 'data-foco': 'cerrar', onclick: cerrar }, t('cerrar'))),
+      equis(t('cerrar'), cerrar)),
     h('h2', {}, l.titulo),
     l.autor && h('p', { className: 'autor' }, pagina ? alAutor({ className: 'texto', 'data-foco': 'autor', title: di('Ver la página del autor', 'See the author page') }, l.autor) : l.autor),
     h('p', { className: 'datos' }, [l.genero, l.editorial, l.anio, l.posicion === 'atras' && l.estante ? t('filaAtras', l.estante) : lugarDe(l)].filter(Boolean).map((x) => h('span', {}, x))),

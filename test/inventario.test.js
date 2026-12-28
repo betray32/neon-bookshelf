@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guardar, leer } from '../electron/almacen.js';
-import { aCSV, agrupar, buscar, buscarRepetido, cambiarRepisa, contraste, gastos, leerPrecio, limpiarInventario, limpiarLibro, moverLibro } from '../src/inventario.js';
+import { aCSV, agrupar, buscar, buscarRepetido, cambiarRepisa, contraste, gastos, holguras, leerPrecio, limpiarInventario, limpiarLibro, medidas, moverLibro } from '../src/inventario.js';
+import { anchoLibro } from '../src/cofre.js';
 import { IDEAS, anioDe, aplicarOrden, observar, proponer } from '../src/organizar.js';
 import { leerFeed } from '../src/rss.js';
 import { autoresEn } from '../src/fuentes.js';
@@ -182,4 +183,19 @@ test('un libro fuera del estante guarda su motivo y lo pierde al volver', async 
   const ideas = IDEAS.map((i) => proponer(muchos, i)).filter(Boolean);
   assert.ok(ideas.length);
   for (const r of ideas) { const l = r.libros.find((x) => x.id === '1'); assert.equal(l.estante, ''); assert.equal(l.fuera, 'vender'); }
+});
+
+test('cada repisa casi llena se ajusta al ancho del librero', () => {
+  const fila = (e, n, posicion = '') => Array.from({ length: n }, (_, i) => limpiarLibro({ id: `${e}${posicion}${i}`, titulo: `${e}${i}`, estante: e, grosor: 3, posicion }));
+  const libros = [...fila('A', 28), ...fila('B', 22), ...fila('C', 4), ...fila('B', 2, 'atras')], f = holguras(libros);
+  const ancho = (e) => libros.filter((l) => l.estante === e && !l.posicion).reduce((s, l) => s + medidas(l).grosor * (f.get(l.id) ?? 1) + .012, 0);
+  assert.ok(ancho('B') <= ancho('A') && ancho('B') > ancho('A') - .2);
+  assert.equal(f.get('A0'), undefined); assert.equal(f.get('C0'), undefined); assert.equal(f.get('Batras0'), undefined);
+  assert.equal(holguras([]).size, 0);
+});
+
+test('en el baúl los libros se achican solo lo necesario', () => {
+  assert.equal(anchoLibro(1, 1500, 700), 340);
+  assert.ok(anchoLibro(12, 1500, 700) > anchoLibro(40, 1500, 700));
+  assert.equal(anchoLibro(500, 1500, 700), 92);
 });

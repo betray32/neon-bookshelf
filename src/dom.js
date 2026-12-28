@@ -1,3 +1,4 @@
+import { icono } from './iconos.js';
 import { normalizar } from './inventario.js';
 
 /** Crea elementos usando siempre texto plano: ningún dato del inventario se interpreta como HTML. */
@@ -13,6 +14,9 @@ export function h(etiqueta, props = {}, ...hijos) {
   el.append(...hijos.flat().filter((x) => x != null && x !== false));
   return el;
 }
+
+/** Botón redondo con una equis. */
+export const equis = (texto, onclick, clase = '') => h('button', { type: 'button', className: `icono equis ${clase}`, 'data-foco': 'cerrar', 'aria-label': texto, title: texto, onclick }, icono('cerrar'));
 
 /** Los avisos viven en la ventana de más arriba: fuera de ella no se pueden tocar. */
 const avisosEn = (d) => { const a = document.querySelector('.avisos'); if (!a || a.parentElement === d) return; d.append(a); if (a.children.length) a.showPopover(); };
