@@ -457,7 +457,7 @@ async function iniciar() {
         const l = id && estado.libros.find((b) => b.id === id);
         etiqueta.classList.toggle('visible', !!l);
         if (!l) return;
-        etiqueta.replaceChildren(h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', l.estante)));
+        etiqueta.replaceChildren(...[h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', l.estante))].filter(Boolean));
         etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 90)}px)`;
       },
     });
