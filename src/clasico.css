@@ -37,8 +37,6 @@
 @media (max-width: 1240px) { :where(.clasico) .barra nav button { padding-inline: 7px; } }
 @media (max-width: 1100px) { :where(.clasico) .barra nav .primario { width: 40px; margin-left: 2px; font-size: 0; } }
 @media (max-width: 1020px) { :where(.clasico) .barra .segmento button { padding-inline: 8px; } }
-:where(.clasico) .d-borde { fill: #0b1d45; }
-:where(.clasico) .d-rotulo { font-weight: 750; stroke: #071230; }
 :where(.clasico) .d-portada h3 { font-weight: 780; font-stretch: 110%; }
 :where(.clasico) .d-pista { background: #122650; }
 :where(.clasico) .d-tabla th { background: #0a1838; }
@@ -176,3 +174,4 @@
 @media (max-width: 1100px) { :where(.clasico) .barra nav .primario { width: 40px; padding: 0; } :where(.clasico) .barra nav .primario .ico { display: block; } }
 @media (max-width: 1020px) { :where(.clasico) .barra .segmento button { padding-inline: 8px; } }
 :where(.clasico) .j-acciones [data-foco=pista] { background: #14467c; border-color: #2f7fc6; }
+:where(.clasico) .mini:not(.en-barra) { bottom: 78px; }

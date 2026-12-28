@@ -1,4 +1,4 @@
-import { LISTA_MONEDAS, conservarFoco, equis, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { LISTA_MONEDAS, conservarFoco, equis, formatoMoneda, h, moneda, segmento, urlTapa } from './dom.js';
 import { apariencia, vestirApp } from './apariencia.js';
 import { panelClima } from './clima.js';
 import { icono } from './iconos.js';
@@ -35,7 +35,7 @@ export function abrirLista(obtener, abrir) {
         h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { scope: 'col', 'aria-sort': c === por ? (sentido > 0 ? 'ascending' : 'descending') : 'none' },
           h('button', { className: 'texto', 'data-col': c, onclick: () => { sentido = c === por ? -sentido : 1; por = c; pintar(); tabla.querySelector(`[data-col=${c}]`).focus(); } }, t(c), c === por ? (sentido > 0 ? ' ↑' : ' ↓') : ''))))),
         h('tbody', {}, filas.map((l) => h('tr', {},
-          h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '', loading: 'lazy' }) : h('i', { style: { background: l.color } }), l.titulo)),
+          h('td', {}, h('button', { className: 'texto titulo', onclick: () => { cerrar(); abrir(l.id); } }, l.portada ? h('img', { src: urlTapa(l.portada, 220), alt: '', loading: 'lazy' }) : h('i', { style: { background: l.color } }), l.titulo)),
           h('td', {}, l.autor), h('td', {}, l.genero), h('td', {}, lugarDe(l)), columnas.includes('estado') && h('td', {}, l.estado ? t(`estado_${l.estado}`) : ''), columnas.includes('estrellas') && h('td', {}, l.estrellas ? `${l.estrellas}/5` : '')))));
     };
     pintar();

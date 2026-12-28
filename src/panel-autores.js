@@ -1,8 +1,11 @@
 import { perfilDe, reunir, tengo } from './autores.js';
 import { buscadoresPara, sobreAutor } from './catalogos.js';
-import { contemporaneos, edadFinal, efemerides, faltanDias, lineaDeVida } from './detalle.js';
-import { h, segmento } from './dom.js';
+import { contemporaneos, edadAl, edadFinal, efemerides, faltanDias, lineaDeVida } from './detalle.js';
+import { h, segmento, urlTapa } from './dom.js';
+import { vivio } from './epoca.js';
+import HECHOS from './hechos.js';
 import { normalizar } from './inventario.js';
+import { anioDe } from './organizar.js';
 import { GUSTOS, IDS } from './recomendar.js';
 import { di, idiomaActual } from './textos.js';
 import VIDAS from './vidas.js';
@@ -27,7 +30,7 @@ const cuantosLibros = (n) => di(`${n} ${n === 1 ? 'libro' : 'libros'}`, `${n} ${
 
 /** Autores: buscador con retratos, línea de tiempo general y la página de cada uno. */
 export function panelAutores({ libros, inicial, abrirLibro, abrirEnlace, agregar }) {
-  const todos = reunir(libros).map((a) => ({ ...a, dato: VIDAS[a.nombre] })).sort((a, b) => (a.nace ?? 3000) - (b.nace ?? 3000) || a.nombre.localeCompare(b.nombre)), deNombre = new Map(todos.map((a) => [a.nombre, a]));
+  const todos = reunir(libros).map((a) => ({ ...a, dato: { ...HECHOS[a.nombre], ...VIDAS[a.nombre] } })).sort((a, b) => (a.nace ?? 3000) - (b.nace ?? 3000) || a.nombre.localeCompare(b.nombre)), deNombre = new Map(todos.map((a) => [a.nombre, a]));
   let quien = 'todos', tema = '', q = '', modo = 'retratos', actual = inicial ? deNombre.get(perfilDe(inicial)?.nombre ?? inicial) ?? null : null, altura = 0;
   const centro = h('div', { className: 'v-centro' }), cuenta = h('p', { className: 'nota', role: 'status' });
   const limpio = (a) => normalizar(`${a.nombre} ${a.pais} ${a.obras.map((o) => o.titulo).join(' ')}`);
@@ -67,15 +70,26 @@ export function panelAutores({ libros, inicial, abrirLibro, abrirEnlace, agregar
   function perfil(a) {
     const libroDe = (o) => tengo(o.titulo, a.nombre, a.mios), primera = a.obras[a.inicio], d = a.dato ?? {}, enObras = new Set(a.obras.map(libroDe).filter(Boolean).map((l) => l.id)), aparte = a.mios.filter((l) => !enObras.has(l.id));
     const cerca = [...new Set([...a.cerca, ...todos.filter((x) => x.cerca.includes(a.nombre)).map((x) => x.nombre)])].map((n) => deNombre.get(n)).filter(Boolean).slice(0, 8), epoca = contemporaneos(a, todos).filter((x) => !cerca.includes(x));
+    // Con pocos parientes conocidos, sirven los vecinos de repisa: quienes escriben de lo mismo en tu biblioteca.
+    const genero = a.mios.find((l) => l.genero)?.genero, vecinos = cerca.length < 3 && genero ? todos.filter((x) => x !== a && !cerca.includes(x) && x.mios.some((l) => l.genero === genero)).slice(0, 6) : [];
     const seccion = (titulo, ...hs) => h('section', {}, h('h4', {}, titulo), ...hs), detalle = h('div', { className: 'a-detalle' });
     const mirar = (o) => { detalle.replaceChildren(h('h4', {}, `${o.titulo}, ${anio(o.anio)}`), h('p', { className: 'nota' }, di('Buscarlo en:', 'Look for it at:')), tiendas(`${o.titulo} ${a.nombre}`), h('button', { className: 'texto', onclick: () => agregar({ titulo: o.titulo, autor: a.nombre }) }, di('Ya lo tengo, agregarlo', 'I own it, add it'))); detalle.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-    const tapa = (l) => (l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '', loading: 'lazy' }) : h('span', { className: 'v-lomo', style: { background: l.color } }, l.titulo));
+    const tapa = (l) => (l.portada ? h('img', { src: urlTapa(l.portada, 420), alt: '', loading: 'lazy' }) : h('span', { className: 'v-lomo', style: { background: l.color } }, l.titulo));
     const obra = (titulo, cuando, l, o) => h('button', { className: `v-obra ${l ? 'tuyo' : 'nuevo'}`, onclick: () => (l ? abrirLibro(l.id) : mirar(o)) }, l ? tapa(l) : h('span', { className: 'v-lomo' }, titulo), h('b', {}, titulo), h('small', {}, [cuando, o && o === primera && di('buen comienzo', 'good place to start')].filter(Boolean).join(', ')), l ? h('em', {}, di('La tienes', 'You own it')) : h('em', {}, di('Por descubrir', 'To discover')));
-    const obras = [...a.obras].sort((x, y) => x.anio - y.anio), linea = lineaDeVida(a, libroDe), lugar = (x) => (x?.[2] ? di(` en ${x[2]}`, ` in ${x[2]}`) : '');
+    const obras = [...a.obras].sort((x, y) => x.anio - y.anio), faltan = obras.filter((o) => !libroDe(o));
+    // «Publica tal libro» sobra cuando el libro ya está en la línea.
+    const linea = lineaDeVida(a, libroDe).filter((x) => x.tipo !== 'hito' || !(/^(Publica|Nace en)/.test(x.texto) && (x.anio === a.nace || a.obras.some((o) => o.anio === x.anio && x.texto.includes(o.titulo))))), lugar = (x) => (x?.[2] ? di(` en ${x[2]}`, ` in ${x[2]}`) : '');
     const paso = (x) => {
       const texto = x.tipo === 'nace' ? [di(`Nace${lugar(x.dato)}`, `Born${lugar(x.dato)}`)] : x.tipo === 'muere' ? [x.texto ?? di(`Muere${lugar(x.dato)}`, `Dies${lugar(x.dato)}`)] : x.tipo === 'hito' ? [x.texto] : [h('button', { className: 'texto', onclick: () => (x.libro ? abrirLibro(x.libro.id) : mirar(x.obra)) }, x.obra.titulo), x.libro && h('em', {}, di('La tienes', 'You own it'))];
       return h('li', { className: `${x.tipo}${x.tipo === 'obra' ? (x.libro ? ' tuyo' : ' nuevo') : ''}` }, h('time', {}, h('b', {}, String(anio(x.anio))), x.edad ? h('small', {}, di(`${x.edad} años`, `age ${x.edad}`)) : ''), h('div', {}, h('p', {}, texto.filter(Boolean)), x.libro?.momento && h('small', {}, x.libro.momento)));
     };
+    /** Un libro tuyo con lo que ya sabes de él: ocupa el ancho y cuenta algo, en vez de una tapa suelta. */
+    const mio = (l) => { const edad = edadAl(a, l.escrito); return h('button', { className: 'v-mio', onclick: () => abrirLibro(l.id) }, tapa(l), h('span', {}, h('b', {}, l.titulo), h('small', {}, [l.escrito, edad && di(`a los ${edad} años`, `aged ${edad}`), l.editorial].filter(Boolean).join(', ')), l.descripcion && h('span', { className: 'v-de-que' }, l.descripcion), a.mios.length === 1 && linea.length < 2 && l.momento && h('span', { className: 'v-momento' }, l.momento))); };
+    const falta = (o) => h('button', { className: 'v-mio nuevo', onclick: () => mirar(o) }, h('span', { className: 'v-lomo', 'aria-hidden': 'true' }), h('span', {}, h('b', {}, o.titulo), h('small', {}, [anio(o.anio), o === primera && di('buen comienzo', 'good place to start')].filter(Boolean).join(', ')), h('em', {}, di('Ver dónde encontrarla', 'See where to find it'))));
+    const cita = (n) => { const x = perfilDe(n), y = x && deNombre.get(x.nombre); return y ? h('button', { className: 'texto', onclick: () => ver(y) }, y.nombre) : h('span', {}, n); };
+    const lista = (xs) => xs.flatMap((x, i) => (i ? [i === xs.length - 1 ? di(' y ', ' and ') : ', ', x] : [x]));
+    const datos = [[a.muere == null ? di('Se dedica a', 'Field') : di('Se dedicó a', 'Field'), idiomaActual() === 'es' && d.of], [di('Estudió en', 'Studied at'), d.es], [di('Idiomas', 'Languages'), d.id], [di('Movimiento', 'Movement'), d.mo], [di('Premios', 'Awards'), d.pr?.map(([n, y]) => (y ? `${n} (${y})` : n))], [di('Influencias', 'Influences'), d.in?.map(cita)], [di('Descansa en', 'Buried at'), d.en && [d.en]]].filter(([, x]) => x?.length);
+    const mundo = vivio(a, 6), curiosas = d.c ?? [];
     const fechas = [[d.n, di('Nacimiento', 'Birth'), a.nace], [d.m, di('Muerte', 'Death'), a.muere]].filter(([x]) => x?.[0]).sort((x, y) => faltanDias(x[0]) - faltanDias(y[0])), foto = retratoDe(a), edad = edadFinal(a), tapaFondo = a.mios.find((l) => l.portada)?.portada, fondo = foto ?? (tapaFondo ? `/portadas/${tapaFondo}` : null);
     return [h('header', { className: `v-portada${foto ? ' con-foto' : ''}` },
       h('div', { className: 'v-fondo', 'aria-hidden': 'true', style: fondo ? { 'background-image': `url("${fondo}")` } : {} }),
@@ -87,15 +101,20 @@ export function panelAutores({ libros, inicial, abrirLibro, abrirEnlace, agregar
         h('div', { className: 'd-chips' }, a.mios.length ? h('span', { className: 'v-tengo' }, di(`${cuantosLibros(a.mios.length)} en tu biblioteca`, `${cuantosLibros(a.mios.length)} in your library`)) : '', a.temas.map((x) => h('button', { className: 'd-chip', onclick: () => { tema = x; selector.value = x; ver(null); } }, di(...GUSTOS[x])))))),
     h('div', { className: 'v-cuerpo' },
       h('div', {},
-        obras.length || aparte.length ? seccion(obras.length ? di('Obras principales', 'Major works') : di('En tu biblioteca', 'In your library'), h('div', { className: 'v-obras' }, obras.map((o) => obra(o.titulo, anio(o.anio), libroDe(o), o)), aparte.map((l) => obra(l.titulo, l.escrito, l))), detalle) : '',
+        a.mios.length ? seccion(di('En tu biblioteca', 'In your library'), h('div', { className: 'v-mios' }, [...a.mios].sort((x, y) => (anioDe(x.escrito) ?? 3000) - (anioDe(y.escrito) ?? 3000)).map(mio))) : '',
+        faltan.length ? seccion(a.mios.length ? di('Por descubrir', 'To discover') : di('Obras principales', 'Major works'), faltan.length < 4 ? h('div', { className: 'v-mios cortas' }, faltan.map(falta)) : h('div', { className: 'v-obras' }, faltan.map((o) => obra(o.titulo, anio(o.anio), null, o))), detalle) : '',
         !obras.length ? seccion(di('Buscar más libros suyos', 'Find more of their books'), tiendas(a.nombre)) : '',
-        linea.length > 1 ? seccion(di('Línea de tiempo', 'Timeline'), h('ol', { className: 'v-linea' }, linea.map(paso))) : '',
+        linea.length > 1 || mundo.length > 1 ? h('div', { className: 'v-par' },
+          linea.length > 1 ? seccion(di('Línea de tiempo', 'Timeline'), h('ol', { className: 'v-linea' }, linea.map(paso))) : '',
+          mundo.length > 1 ? seccion(a.muere == null ? di('El mundo en estos años', 'The world in these years') : di('El mundo mientras vivía', 'The world in those years'), h('ol', { className: 'v-mundo' }, mundo.map((x) => h('li', {}, h('b', {}, String(anio(x.anio))), h('span', {}, x.texto), !/^(Homero|Vālmīki|Lao Tse|Patañjali|Longo|Nāgārjuna|Wu Ming|Erin Hunter)$/.test(a.nombre) && h('small', {}, di(`Tenía ${x.edad} años`, `Aged ${x.edad}`)))))) : '') : '',
         epoca.length ? seccion(di('Vivieron en su misma época', 'Alive at the same time'), h('div', { className: 'v-gente ancha' }, epoca.slice(0, 8).map(persona))) : ''),
       h('aside', {},
-        d.c?.length ? seccion(di('Curiosidades', 'Did you know?'), h('ul', { className: 'v-curiosas' }, d.c.map((x) => h('li', {}, x)))) : '',
+        datos.length ? seccion(di('En pocas palabras', 'At a glance'), h('dl', { className: 'v-datos' }, datos.map(([n, xs]) => h('div', {}, h('dt', {}, n), h('dd', {}, lista(xs)))))) : '',
+        curiosas.length ? seccion(di('Curiosidades', 'Did you know?'), h('ul', { className: 'v-curiosas' }, curiosas.map((x) => h('li', {}, x)))) : '',
         fechas.length ? seccion(di('Efemérides', 'Anniversaries'), h('dl', { className: 'v-efemerides' }, fechas.map(([x, n, y]) => { const f = faltanDias(x); return h('div', { className: f === 0 ? 'hoy' : '' }, h('dt', {}, fecha(x)), h('dd', {}, `${n}, ${y}`), h('dd', {}, f === 0 ? di('Es hoy', 'It is today') : cuando(f))); }))) : '',
         seccion(di('Leer más', 'Read more'), h('div', { className: 'd-chips' }, sobreAutor(a, { ingles: idiomaActual() === 'en' }).map((x) => h('button', { className: 'd-chip', title: di('Se abre en tu navegador', 'Opens in your browser'), onclick: () => abrirEnlace(x.url) }, x.nombre)))),
         cerca.length ? seccion(di('Autores cercanos', 'Kindred authors'), h('div', { className: 'v-gente' }, cerca.map(persona))) : '',
+        vecinos.length ? seccion(di(`También en ${genero}`, `Also in ${genero}`), h('div', { className: 'v-gente' }, vecinos.map(persona))) : '',
         d.cr ? h('p', { className: 'v-credito' }, di(`Retrato: ${d.cr}, en Wikimedia Commons.`, `Portrait: ${d.cr}, on Wikimedia Commons.`)) : ''))].filter(Boolean);
   }
   function ver(a) {

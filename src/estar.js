@@ -1,10 +1,11 @@
 import { reunir } from './autores.js';
 import { animo, cielo, icono, luna } from './clima.js';
-import { conservarFoco, espera as enEspera, h } from './dom.js';
+import { conservarFoco, h, urlTapa } from './dom.js';
 import { semilla } from './inventario.js';
 import { pintarPaisaje } from './paisajes.js';
 import { paisDe, vidaDe } from './panel-autores.js';
 import { radio } from './radio.js';
+import { controlRadio } from './reproductor.js';
 import { temasDe } from './recomendar.js';
 import { di, local } from './textos.js';
 
@@ -23,8 +24,8 @@ async function achicar(archivo) {
 export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAutor, abrirClima, escena, alCerrar }) {
   const fluida = document.body.classList.contains('fluida'), quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let clima = null, fondo = localStorage.getItem('fondo') ?? 'cielo', paisaje = null, deriva = 0, vuelta = 0, abierto = true, espera = 0, despierta = null, ultimoToque = 0;
-  const atras = h('div', { className: 'e-fondo', 'aria-hidden': 'true' }), reloj = h('time', { className: 'e-hora' }), fecha = h('p', { className: 'e-fecha' }), tiempo = h('div', { className: 'e-clima' }), tarjetas = h('div', { className: 'e-tarjetas' }), pie = h('div', { className: 'e-pie' }), emisoras = h('div', { className: 'e-emisoras', hidden: true });
-  const el = h('section', { className: 'estar', 'aria-label': di('Modo Estar', 'Ambient mode'), tabindex: '-1' }, atras, h('div', { className: 'e-principal' }, reloj, fecha, tiempo), tarjetas, emisoras, pie);
+  const atras = h('div', { className: 'e-fondo', 'aria-hidden': 'true' }), reloj = h('time', { className: 'e-hora' }), fecha = h('p', { className: 'e-fecha' }), tiempo = h('div', { className: 'e-clima' }), tarjetas = h('div', { className: 'e-tarjetas' }), pie = h('div', { className: 'e-pie' });
+  const el = h('section', { className: 'estar', 'aria-label': di('Modo Estar', 'Ambient mode'), tabindex: '-1' }, atras, h('div', { className: 'e-principal' }, reloj, fecha, tiempo), tarjetas, pie);
 
   /* ---------- Hora y clima ---------- */
   let pintado = '';
@@ -45,7 +46,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
   }
 
   /* ---------- Lectura y autores ---------- */
-  const portada = (l) => h('button', { className: 'e-tapa', 'aria-label': l.titulo, style: { background: l.color, color: l.tinta }, onclick: () => { cerrar(); abrirLibro(l.id); } }, l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '' }) : h('span', {}, l.titulo));
+  const portada = (l) => h('button', { className: 'e-tapa', 'aria-label': l.titulo, style: { background: l.color, color: l.tinta }, onclick: () => { cerrar(); abrirLibro(l.id); } }, l.portada ? h('img', { src: urlTapa(l.portada, 220), alt: '' }) : h('span', {}, l.titulo));
   const parche = async (id, p) => { await cambiar(id, p); if (abierto) pintarTarjetas(); };
   function pintarTarjetas() {
     pintado = `${new Date().toDateString()} ${momento()[0]}`; // al anochecer o cambiar el día se vuelve a elegir
@@ -62,26 +63,8 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
   }
 
   /* ---------- Radio ---------- */
-  const fila = (e, propia) => h('div', { className: `e-fila${e.url === radio.actual.url ? ' elegida' : ''}` }, h('button', { className: 'texto', onclick: () => radio.tocar(e) }, h('b', {}, e.nombre), h('span', {}, di(e.es, e.en) ?? '')), propia && h('button', { className: 'icono texto', 'aria-label': di(`Quitar ${e.nombre}`, `Remove ${e.nombre}`), onclick: () => radio.quitar(e) }, '×'));
-  const hallazgos = h('div', { role: 'status' }), listaRadios = h('div');
-  const pintarRadios = () => listaRadios.replaceChildren(...radio.propias.map((e) => fila(e, true)), ...radio.todas().slice(radio.propias.length).map((e) => fila(e)));
-  const campoRadio = h('input', { type: 'search', placeholder: di('Buscar otra radio', 'Find another station'), 'aria-label': di('Buscar otra radio', 'Find another station') });
-  emisoras.append(h('div', { className: 'ventana-barra' }, h('h3', {}, di('Radios de Chile', 'Stations from Chile')), h('button', { className: 'texto', onclick: () => abrirEmisoras(false) }, di('Cerrar', 'Close'))), h('form', { onsubmit: async (e) => {
-    e.preventDefault();
-    const q = campoRadio.value.trim();
-    if (q.length < 2) { hallazgos.replaceChildren(); return; }
-    hallazgos.replaceChildren(enEspera(di('Buscando…', 'Searching…'), true));
-    const r = await api.buscarRadios(q);
-    hallazgos.replaceChildren(...(Array.isArray(r) && r.length ? r.map((x) => h('div', { className: 'e-fila' }, h('button', { className: 'texto', onclick: () => { const nueva = { nombre: x.nombre, es: x.detalle, en: x.detalle, url: x.url }; radio.guardar(nueva); hallazgos.replaceChildren(); campoRadio.value = ''; radio.tocar(nueva); } }, h('b', {}, x.nombre), h('span', {}, x.detalle)))) : [h('p', { className: 'nota' }, r?.error ? di('No se pudo buscar. Revisa tu conexión.', 'The search failed. Check your connection.') : di('Ninguna radio con ese nombre.', 'No station by that name.'))]));
-  } }, campoRadio, h('button', { type: 'submit' }, di('Buscar', 'Search'))), hallazgos, listaRadios);
-  const abrirEmisoras = (si) => { emisoras.hidden = !si; botonLista.setAttribute('aria-expanded', String(si)); if (si) { const libre = innerHeight - boton.parentElement.getBoundingClientRect().top + 10; emisoras.style.bottom = `${libre}px`; emisoras.style.maxHeight = `${Math.min(560, innerHeight - libre - 16)}px`; pintarRadios(); listaRadios.querySelector('.elegida')?.scrollIntoView({ block: 'center' }); campoRadio.focus(); } else botonLista.focus(); };
-  const boton = h('button', { className: 'e-tocar', onclick: () => radio.alternar() }), botonLista = h('button', { className: 'texto e-suena', 'aria-expanded': 'false', onclick: () => abrirEmisoras(emisoras.hidden) });
-  const pintarRadio = () => {
-    const nombres = { apagada: di('Radio apagada', 'Radio off'), conectando: di('Conectando…', 'Connecting…'), sonando: di('En vivo', 'Live'), error: di('No respondió. Prueba otra.', 'No answer. Try another.') };
-    boton.textContent = radio.encendida ? '❚❚' : '▶'; boton.setAttribute('aria-label', radio.encendida ? di('Pausar la radio', 'Pause the radio') : di('Encender la radio', 'Play the radio'));
-    botonLista.replaceChildren(h('b', {}, radio.actual.nombre), h('span', {}, nombres[radio.estado])); el.classList.toggle('suena', radio.estado === 'sonando');
-    if (!emisoras.hidden) pintarRadios();
-  };
+  const mando = controlRadio({ buscarRadios: (q) => api.buscarRadios(q) });
+  const pintarRadio = () => el.classList.toggle('suena', radio.estado === 'sonando');
 
   /* ---------- Fondo ---------- */
   const archivo = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
@@ -101,7 +84,7 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
       paisaje = pintarPaisaje(lienzo, () => { const [sale, pone] = sol(); return { modo: fondo, hora: ahora(), sale, pone, tiempo: clima ? cielo(clima.current.weather_code)[2] : 'parcial', luna: luna(new Date()) }; }, { fluida, quieto });
     } else if (id === 'portadas') {
       const mezcla = [...conTapa].sort((a, b) => semilla(a.id) - semilla(b.id)).slice(0, fluida ? 28 : 48);
-      atras.replaceChildren(h('div', { className: 'e-mosaico' }, [...mezcla, ...mezcla].map((l) => h('img', { src: `/portadas/${l.portada}`, alt: '' }))));
+      atras.replaceChildren(h('div', { className: 'e-mosaico' }, [...mezcla, ...mezcla].map((l) => h('img', { src: urlTapa(l.portada, 420), alt: '' }))));
     } else if (id === 'foto') atras.replaceChildren(h('img', { className: 'e-foto', src: localStorage.getItem('fondo-foto'), alt: '' }));
     else {
       atras.replaceChildren(); escena.inicio();
@@ -115,12 +98,12 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
   const nombrarPantalla = () => { pantalla.textContent = document.fullscreenElement ? di('Salir de pantalla completa', 'Exit full screen') : di('Pantalla completa', 'Full screen'); };
   const vigilia = h('input', { type: 'checkbox', checked: localStorage.getItem('despierta') === 'si', onchange: (e) => { localStorage.setItem('despierta', e.target.checked ? 'si' : 'no'); desvelar(); } });
   async function desvelar() { await despierta?.release().catch(() => {}); despierta = null; if (abierto && vigilia.checked && document.visibilityState === 'visible') despierta = await navigator.wakeLock?.request('screen').catch(() => null); if (!abierto) despierta?.release().catch(() => {}); }
-  const mover = () => { if (Date.now() - ultimoToque < 200) return; ultimoToque = Date.now(); el.classList.remove('reposo'); clearTimeout(espera); espera = setTimeout(() => { if (emisoras.hidden && !el.querySelector('input:focus, select:focus')) el.classList.add('reposo'); }, 12e3); };
+  const mover = () => { if (Date.now() - ultimoToque < 200) return; ultimoToque = Date.now(); el.classList.remove('reposo'); clearTimeout(espera); espera = setTimeout(() => { if (!mando.lista.matches(':popover-open') && !el.querySelector('input:focus, select:focus')) el.classList.add('reposo'); }, 12e3); };
   const teclas = (e) => {
     mover();
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && e.target.closest?.('select')) { e.stopImmediatePropagation(); return; } // cierra la lista
-    if (e.key === 'Escape') { e.stopImmediatePropagation(); if (!emisoras.hidden) abrirEmisoras(false); else if (!document.fullscreenElement) cerrar(); return; }
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); if (mando.lista.matches(':popover-open')) mando.lista.hidePopover(); else if (!document.fullscreenElement) cerrar(); return; }
     e.stopImmediatePropagation(); // el librero de atrás no debe reaccionar
     if (e.target.closest?.('input, select, button') || e.metaKey || e.ctrlKey) return;
     if (e.key === ' ') { e.preventDefault(); radio.alternar(); } else if (e.key === 'ArrowRight') radio.saltar(1); else if (e.key === 'ArrowLeft') radio.saltar(-1);
@@ -129,12 +112,11 @@ export function abrirEstar({ api, avisar, obtener, cambiar, abrirLibro, abrirAut
     if (!abierto) return;
     abierto = false;
     clearInterval(segundero); clearInterval(cadaRato); clearInterval(deriva); clearTimeout(espera); paisaje?.parar(); desvelar();
-    radio.removeEventListener('cambio', pintarRadio); removeEventListener('keydown', teclas, true); document.removeEventListener('fullscreenchange', nombrarPantalla); document.removeEventListener('visibilitychange', desvelar);
+    radio.removeEventListener('cambio', pintarRadio); mando.soltar(); removeEventListener('keydown', teclas, true); document.removeEventListener('fullscreenchange', nombrarPantalla); document.removeEventListener('visibilitychange', desvelar);
     if (document.fullscreenElement) document.exitFullscreen();
     app.inert = false; document.body.classList.remove('estando'); el.remove(); escena?.pausar(false); alCerrar();
   }
-  pie.append(h('div', { className: 'e-radio' }, boton, botonLista, h('div', { className: 'e-saltos' }, h('button', { className: 'icono texto', 'aria-label': di('Radio anterior', 'Previous station'), onclick: () => radio.saltar(-1) }, '‹'), h('button', { className: 'icono texto', 'aria-label': di('Radio siguiente', 'Next station'), onclick: () => radio.saltar(1) }, '›')),
-    h('input', { type: 'range', min: '0', max: '1', step: '.02', value: String(radio.volumen), 'aria-label': di('Volumen', 'Volume'), oninput: (e) => radio.subir(Number(e.target.value)) })),
+  pie.append(mando.el,
   h('div', { className: 'e-opciones' }, h('label', {}, h('span', {}, di('Fondo', 'Background')), selector), otraFoto, archivo, h('label', { className: 'n-check' }, vigilia, di('No apagar la pantalla', 'Keep screen on')), pantalla, h('button', { onclick: cerrar }, di('Volver a la biblioteca', 'Back to the library'))));
   const app = document.getElementById('app');
   app.inert = true; document.body.classList.add('estando'); document.body.append(el); conservarFoco(el);

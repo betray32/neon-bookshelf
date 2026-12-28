@@ -126,7 +126,7 @@ export default {
   "Omar Jayam": {"n":[0,0,"Nishapur"],"m":[0,0,"Nishapur"],"r":"omar-jayam","cr":"The original uploader was Atilin at French Wikipedia ., CC BY-SA 3.0"},
   "Osamu Dazai": {"n":[19,6,"Kanagi"],"m":[13,6,"Mitaka"],"h":[[1933,"Empieza a publicar con el nombre Osamu Dazai."],[1947,"Publica El ocaso."],[1948,"Aparece Indigno de ser humano; muere ese mismo año."]],"c":["Su verdadero nombre era Shūji Tsushima, y venía de una rica familia de terratenientes."]},
   "Haruki Murakami": {"n":[12,1,"Kioto"],"r":"haruki-murakami","cr":"Ministerio Cultura y Patrimonio from Quito, Ecuador, dominio público","h":[[1974,"Abre con su esposa el bar de jazz Peter Cat, en Tokio."],[1979,"Publica Escucha la canción del viento, su primera novela."],[1987,"Tokio Blues lo convierte en un fenómeno en Japón."]],"c":["Cuenta que decidió escribir una novela mientras miraba un partido de béisbol.","Corre maratones, y ha completado una carrera de 100 kilómetros."]},
-  "Ryu Murakami": {"n":[19,2,"Sasebo"],"m":[0,0,"Tokio"],"h":[[1976,"Gana el premio Akutagawa con Azul casi transparente, su primera novela."]],"c":["También dirige películas, algunas basadas en sus propios libros."]},
+  "Ryu Murakami": {"n":[19,2,"Sasebo"],"m":[0,0,"Tokio"],"h":[[1976,"Gana el premio Akutagawa con Azul casi transparente, su primera novela."]],"c":["También dirigió películas, algunas basadas en sus propios libros."]},
   "Natsume Sōseki": {"n":[9,2,"Tokio"],"m":[9,12,"Tokio"]},
   "Ryūnosuke Akutagawa": {"n":[1,3,"Tokio"],"m":[24,7,"Tokio"],"r":"ryunosuke-akutagawa","cr":"autor desconocido, dominio público"},
   "Yasunari Kawabata": {"n":[11,6,"Osaka"],"m":[16,4,"Zushi"]},

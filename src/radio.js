@@ -40,7 +40,13 @@ class Radio extends EventTarget {
   }
   todas() { return [...this.propias, ...EMISORAS]; }
   get encendida() { return this.estado === 'sonando' || this.estado === 'conectando'; }
-  #poner(e) { this.estado = e; this.dispatchEvent(new Event('cambio')); }
+  #poner(e) {
+    this.estado = e;
+    // Windows muestra qué suena y atiende las teclas de música del teclado.
+    const ms = globalThis.navigator?.mediaSession;
+    if (ms) { ms.metadata = this.encendida ? new MediaMetadata({ title: this.actual.nombre, artist: 'Radio' }) : null; ms.playbackState = this.encendida ? 'playing' : 'paused'; }
+    this.dispatchEvent(new Event('cambio'));
+  }
   #recordar() { localStorage.setItem('radio', JSON.stringify({ url: this.actual.url, volumen: this.volumen })); }
   /** Al pausar se corta la señal; al volver se abre de nuevo, para oír lo que suena ahora. */
   pausar() { this.#intento++; const a = this.#audio; this.#audio = null; if (a) { a.pause(); a.removeAttribute('src'); a.load(); } this.#poner('apagada'); }
@@ -66,3 +72,4 @@ class Radio extends EventTarget {
   #propias() { localStorage.setItem('radios', JSON.stringify(this.propias)); this.dispatchEvent(new Event('cambio')); }
 }
 export const radio = new Radio();
+for (const [accion, hacer] of [['play', () => radio.tocar()], ['pause', () => radio.pausar()], ['stop', () => radio.pausar()], ['previoustrack', () => radio.saltar(-1)], ['nexttrack', () => radio.saltar(1)]]) globalThis.navigator?.mediaSession?.setActionHandler(accion, hacer);

@@ -89,3 +89,6 @@ export function conservarFoco(raiz) {
   raiz.addEventListener('click', cuidar, true);
   raiz.addEventListener('change', cuidar, true);
 }
+
+/** Dirección de una portada. Con `ancho` (220 o 420) llega ya achicada, para listas y tarjetas. */
+export const urlTapa = (portada, ancho) => `/portadas/${portada}${ancho ? `?ancho=${ancho}` : ''}`;

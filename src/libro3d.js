@@ -75,11 +75,18 @@ function dibujarLomo(ctx, l, s, x, w, h) {
   ctx.textBaseline = 'middle';
   const util = h - m * 2 - 74, autor = l.autor;
   const parteAutor = autor ? util * .32 : 0;
-  const tit = componer(ctx, l.titulo, familia, 700, util - parteAutor - 26, w * .78, Math.min(74, w * .5), 15, 2);
+  const largoTit = util - parteAutor - 26;
+  let tit = componer(ctx, l.titulo, familia, 700, largoTit, w * .66, Math.min(74, w * .5), 15, 2);
+  // Una sola línea al centro se lee mejor que dos cerca del borde, que la curva del lomo esconde.
+  if (tit.lineas.length > 1) {
+    const una = componer(ctx, l.titulo, familia, 700, largoTit, w * .66, tit.tam, Math.max(15, tit.tam * .58), 1);
+    if (ctx.measureText(una.lineas[0]).width <= largoTit && !una.lineas[0].endsWith('…')) tit = una;
+  }
+  ctx.font = fuente(familia, tit.tam, 700);
   ctx.textAlign = 'left';
   tit.lineas.forEach((linea, i) => ctx.fillText(linea, -util / 2, (i - (tit.lineas.length - 1) / 2) * tit.tam * 1.12));
   if (autor) {
-    const a = componer(ctx, autor, familia, 450, parteAutor, w * .74, Math.min(38, w * .3), 13, 2);
+    const a = componer(ctx, autor, familia, 450, parteAutor, w * .64, Math.min(38, w * .3), 13, 2);
     ctx.textAlign = 'right'; ctx.globalAlpha = .88;
     a.lineas.forEach((linea, i) => ctx.fillText(linea, util / 2, (i - (a.lineas.length - 1) / 2) * a.tam * 1.12));
   }

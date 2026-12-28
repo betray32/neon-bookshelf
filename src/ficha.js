@@ -1,4 +1,4 @@
-import { conSugerencias, equis, espera, h, formatoMoneda, moneda, segmento, usaDecimales } from './dom.js';
+import { conSugerencias, equis, espera, h, formatoMoneda, moneda, segmento, usaDecimales, urlTapa } from './dom.js';
 import { editorialConocida } from './ediciones.js';
 import { COLORES, ESTADOS, FUERA, POSICIONES, buscarRepetido, esMismoLibro, leerPrecio, esFecha, limpiarLibro, normalizar, tintaPara } from './inventario.js';
 import { ajustarEsquinas, comoPortada, imagenDe, tomarFoto } from './portada.js';
@@ -39,7 +39,7 @@ export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, editar, cerr
   const perfil = perfilDe(l.autor), pagina = conPagina(l.autor), ingles = idiomaActual() === 'en';
   const edad = edadAl(perfil ?? {}, l.escrito), hace = haceCuanto(l.escrito), temas = temasDe(l), suyos = delMismoAutor(l, libros), otros = afines(l, libros);
   const cifra = (n) => n.toLocaleString(idiomaActual()), alAutor = (props, ...hs) => h('button', { onclick: () => abrirAutor(l.autor), ...props }, ...hs);
-  const tapas = (ls, foco) => h('div', { className: 'd-tapas' }, ls.map((x) => h('button', { className: 'd-tapa', title: [x.titulo, x.autor].filter(Boolean).join(', '), 'aria-label': [x.titulo, x.autor].filter(Boolean).join(', '), 'data-foco': `${foco}-${x.id}`, style: { background: x.color }, onclick: () => abrir(x.id) }, x.portada ? h('img', { src: `/portadas/${x.portada}`, alt: '', loading: 'lazy' }) : h('span', { className: 'a-lomo' }, x.titulo))));
+  const tapas = (ls, foco) => h('div', { className: 'd-tapas' }, ls.map((x) => h('button', { className: 'd-tapa', title: [x.titulo, x.autor].filter(Boolean).join(', '), 'aria-label': [x.titulo, x.autor].filter(Boolean).join(', '), 'data-foco': `${foco}-${x.id}`, style: { background: x.color }, onclick: () => abrir(x.id) }, x.portada ? h('img', { src: urlTapa(x.portada, 220), alt: '', loading: 'lazy' }) : h('span', { className: 'a-lomo' }, x.titulo))));
   const enlaces = (xs, foco) => h('div', { className: 'd-chips' }, xs.map((x) => h('button', { className: 'd-chip', 'data-foco': `${foco}-${x.nombre}`, title: di('Se abre en tu navegador', 'Opens in your browser'), onclick: () => abrirEnlace(x.url) }, x.nombre)));
   return h('article', { className: 'ficha' },
     h('div', { className: 'panel-barra' },

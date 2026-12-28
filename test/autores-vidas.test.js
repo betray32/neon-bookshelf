@@ -3,6 +3,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { AUTORES } from '../src/autores.js';
 import { edadFinal, efemerides, faltanDias, lineaDeVida } from '../src/detalle.js';
+import { MUNDO, vivio } from '../src/epoca.js';
+import HECHOS from '../src/hechos.js';
 import VIDAS from '../src/vidas.js';
 
 const DIAS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -36,4 +38,17 @@ test('datos de vidas: autores que existen, fechas válidas, hitos dentro de lo p
     if (v.r) { assert.ok(v.cr, n); assert.ok(existsSync(new URL(`../public/autores/${v.r}.jpg`, import.meta.url)), v.r); usados.add(`${v.r}.jpg`); }
   }
   assert.deepEqual(readdirSync(new URL('../public/autores', import.meta.url)).filter((f) => !usados.has(f)), []);
+});
+
+test('los datos de Wikidata son de autores de la lista', () => {
+  const nombres = new Set(AUTORES.map((a) => a.nombre));
+  for (const n of Object.keys(HECHOS)) assert.ok(nombres.has(n), n);
+});
+
+test('los hechos del mundo caen dentro de la vida y van en orden', () => {
+  assert.ok(MUNDO.every((x, i) => !i || x.anio >= MUNDO[i - 1].anio));
+  const v = vivio({ nace: 1851, muere: 1927 }, 6);
+  assert.equal(v.length, 6);
+  assert.ok(v.every((x) => x.anio >= 1856 && x.anio <= 1927 && x.edad === x.anio - 1851));
+  assert.deepEqual(vivio({ nace: null }), []);
 });

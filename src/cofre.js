@@ -1,5 +1,5 @@
 // El baúl abierto, a pantalla completa: los libros que no están en el librero caen adentro.
-import { h } from './dom.js';
+import { h, urlTapa } from './dom.js';
 import { di } from './textos.js';
 
 const MANO = '<svg viewBox="0 0 64 72" aria-hidden="true"><rect x="16" y="9" width="10" height="34" rx="5"/><rect x="26" y="4" width="10" height="38" rx="5"/><rect x="36" y="7" width="10" height="36" rx="5"/><rect x="46" y="14" width="9" height="30" rx="4.5"/><path d="M16 35 L16 41 L11.5 34.5 C9 31 4 33.5 5.6 37.6 L13.5 55 C16.5 62 22 65 30 65 L38 65 C48 65 55 58.5 55 49 L55 35 Z"/></svg>';
@@ -21,7 +21,7 @@ export function abrirCofre({ grupos, origen, caen = true, alElegir, alAbrir, alC
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, total = grupos.reduce((s, g) => s + g.libros.length, 0);
   let filtro = null, cerrando = false;
   const items = grupos.flatMap((g) => g.libros.map((l) => ({ g, l, el: h('li', {}, h('button', { type: 'button', className: 'co-libro', title: [l.titulo, l.autor].filter(Boolean).join(', '), 'aria-label': [l.titulo, l.autor, g.nombre].filter(Boolean).join(', '), style: { '--giro': `${(Math.random() * 5 - 2.5).toFixed(1)}deg` }, onclick: () => { d.close('libro'); alElegir(l.id); } },
-    l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '', draggable: 'false' }) : h('span', { style: { background: l.color, color: l.tinta } }, l.titulo))) })));
+    l.portada ? h('img', { src: urlTapa(l.portada, 420), alt: '', draggable: 'false' }) : h('span', { style: { background: l.color, color: l.tinta } }, l.titulo))) })));
   const lista = h('ul', { className: 'co-libros' }, items.map((i) => i.el));
   const fondo = h('div', { className: 'co-fondo' }, total ? lista : h('div', { className: 'co-libros' }, h('p', { className: 'co-vacio' }, di('El baúl está vacío. Arrastra hasta él un libro del librero, o cambia su repisa desde la ficha.', 'The trunk is empty. Drag a book onto it from the bookcase, or change its shelf on the book page.'))));
   const manito = h('button', { type: 'button', className: 'manito', title: di('Cerrar el baúl', 'Close the trunk'), 'aria-label': di('Cerrar el baúl', 'Close the trunk') });

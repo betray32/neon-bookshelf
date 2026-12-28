@@ -1,4 +1,4 @@
-import { espera, h } from './dom.js';
+import { espera, h, urlTapa } from './dom.js';
 import { icono as dibujo } from './iconos.js';
 import { temasDe } from './recomendar.js';
 import { di, local } from './textos.js';
@@ -87,7 +87,7 @@ export function panelClima({ api, libros, abrirLibro }) {
     const coord = (v, p, n) => `${Math.abs(v).toFixed(2)}° ${v < 0 ? n : p}`;
     zona.replaceChildren(
       h('header', { className: 'c-ahora' }, icono(dibujo, a.is_day === 1, 124), h('div', {}, h('p', { className: 'c-lugar' }, [lugar.nombre, !lugar.region.includes(lugar.nombre) && lugar.region, lugar.pais].filter((v, i, xs) => v && xs.indexOf(v) === i).join(', '), lugar.aproximado ? di(' (aproximado)', ' (approximate)') : ''), h('strong', {}, g(a.temperature_2m)), h('p', {}, di(`${nombre}. Se siente como ${g(a.apparent_temperature)}; hoy entre ${g(d.temperature_2m_min[0])} y ${g(d.temperature_2m_max[0])}.`, `${nombre}. Feels like ${g(a.apparent_temperature)}; today ${g(d.temperature_2m_min[0])} to ${g(d.temperature_2m_max[0])}.`))),
-        sugeridos.length > 0 && h('div', { className: 'c-leer' }, h('h4', {}, di('Para leer con este tiempo', 'To read in this weather')), h('p', {}, porque), h('div', { className: 'd-tapas' }, sugeridos.map((l) => h('button', { className: 'd-tapa', title: l.titulo, 'aria-label': l.titulo, onclick: () => abrirLibro(l.id) }, l.portada ? h('img', { src: `/portadas/${l.portada}`, alt: '' }) : h('span', {}, l.titulo)))))),
+        sugeridos.length > 0 && h('div', { className: 'c-leer' }, h('h4', {}, di('Para leer con este tiempo', 'To read in this weather')), h('p', {}, porque), h('div', { className: 'd-tapas' }, sugeridos.map((l) => h('button', { className: 'd-tapa', title: l.titulo, 'aria-label': l.titulo, onclick: () => abrirLibro(l.id) }, l.portada ? h('img', { src: urlTapa(l.portada, 220), alt: '' }) : h('span', {}, l.titulo)))))),
       h('section', {}, h('h3', {}, di('Próximas 24 horas', 'Next 24 hours')), h('p', { className: 'd-leyenda' }, h('span', {}, h('i', { className: 'c-l1' }), di('Temperatura', 'Temperature')), llueve ? h('span', {}, h('i', { className: 'c-l2' }), di('Probabilidad de lluvia', 'Chance of rain')) : h('span', {}, di('Sin lluvia prevista', 'No rain expected'))), grafico, dato),
       h('div', { className: 'd-dos' },
         h('section', {}, h('h3', {}, di('La semana', 'The week')), h('div', { className: 'c-semana' }, d.time.map((f, i) => h('div', {}, h('b', {}, i ? new Date(`${f}T12:00`).toLocaleDateString(local(), { weekday: 'long' }) : di('hoy', 'today')), icono(cielo(d.weather_code[i])[2], true, 30), h('span', { className: 'c-prob' }, `${d.precipitation_probability_max[i] ?? 0}%`), h('span', {}, g(d.temperature_2m_min[i])), h('div', { className: 'c-rango' }, h('i', { style: { left: `${pos(d.temperature_2m_min[i])}%`, right: `${100 - pos(d.temperature_2m_max[i])}%` } })), h('span', {}, g(d.temperature_2m_max[i])))))),

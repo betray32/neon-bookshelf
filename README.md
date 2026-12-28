@@ -10,7 +10,7 @@
 - **Find** a title, author or topic while typing, even with a typo or a missing accent.
 - **Group** by shelf, category, author, reading status or rating, as spines or as front covers.
 - **Rearrange** by dragging a book to another place, pile or shelf. Books hidden behind others get their own back row.
-- **Organize** with previews that fly every book into a new order: by author, category, period or color. Your own order stays saved.
+- **Organize** starting from your bookcase as it is now. Every other order (author, category, period, color) is a simulation, and adopting one asks you twice.
 - **Set aside** books that are for sale, in rotation, lent out or to give away.
 - **Choose a bookcase** in Settings: neon, or white with glass doors.
 - **Choose a look** in Settings: modern, or the classic glossy blue.
@@ -19,8 +19,8 @@
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
 - **Add books by** title, author, ISBN or barcode (camera, photo or USB scanner). Details come from Open Library, with a publisher filter, and you can correct everything. Paste, drag or photograph the cover and straighten it.
 - **Discover** what to read next. The app works out your themes and suggests books on your own computer, with no AI and no account, whether you own three books or a thousand.
-- **Meet authors** offline: more than 200 profiles with portraits, main works, a life timeline, anniversaries and curiosities. Your own books are marked. Profiles are in Spanish for now.
-- **Leave it on** in Ambient mode: clock, weather, 21 radio stations from Chile plus a search for others, your current page and a calm background.
+- **Meet authors** offline: more than 200 profiles with portraits, main works, a life timeline, studies, awards, influences, anniversaries and what was happening in the world. Your own books come first. Profiles are in Spanish for now.
+- **Leave it on** in Ambient mode: clock, weather, 21 radio stations from Chile plus a search for others, your current page and a calm background. The radio keeps playing across the app, with its controls always in view and support for media keys.
 - **Follow** book news from 28 publishers, magazines and blogs in Latin America and Spain, and check the weather.
 - **Play**, with rules, hints and restart, Minesweeper, chess, checkers, blackjack, and two games made from your own books.
 - **Run it on older computers**: it measures the hardware and picks a graphics level.
@@ -49,4 +49,4 @@ Built with Electron, three.js and Vite. Pushing a `v*` tag builds and publishes 
 
 ## Feedback and license
 
-Issues and comments are welcome; pull requests are not accepted. All rights reserved: copying, modifying or redistributing this project requires permission. See [LICENSE](LICENSE). Author portraits keep their own licenses: see [LICENSES/portraits.txt](LICENSES/portraits.txt).
+Issues and comments are welcome; pull requests are not accepted. All rights reserved: copying, modifying or redistributing this project requires permission. See [LICENSE](LICENSE). Author portraits keep their own licenses: see [LICENSES/portraits.txt](LICENSES/portraits.txt). Facts about authors include data from Wikidata (CC0).

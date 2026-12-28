@@ -14,6 +14,7 @@ import logoUrl from './logo.svg';
 import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
 import { radio } from './radio.js';
+import { radioFlotante } from './reproductor.js';
 import { enlazar, abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
 import { abrirCofre } from './cofre.js';
 import { flechaArriba, volverArriba } from './arriba.js';
@@ -207,20 +208,16 @@ function pintarBarra() {
         h('button', { 'aria-label': t(k), title: t(k), onclick: () => onclick() }, icono(k), h('span', {}, t(k))))),
       h('button', { className: 'primario', 'aria-label': t('agregar'), onclick: () => agregar() }, icono('agregar'), h('span', {}, t('agregar')))));
   muelle.setAttribute('aria-label', t('secciones'));
-  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, icono(s), t(s))));
-  controles.replaceChildren(sonando,
+  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, icono(s), t(s))),
+    h('button', { 'data-foco': 'radio', className: radio.encendida ? 'al-aire' : '', onclick: () => radioApp.abrir() }, icono('radio'), t('radio')));
+  controles.replaceChildren(
     h('button', { onclick: () => escena?.inicio() }, t('inicio')),
     h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, icono('menos')),
     h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, icono('agregar')));
 }
 
-// Si la radio sigue al salir de Estar, se puede pausar desde aquí.
-const sonando = h('button', { className: 'sonando', hidden: true, onclick: () => radio.pausar() });
-radio.addEventListener('cambio', () => {
-  sonando.hidden = !radio.encendida;
-  sonando.replaceChildren('❚❚ ', h('span', {}, radio.actual.nombre));
-  sonando.title = di(`Pausar ${radio.actual.nombre}`, `Pause ${radio.actual.nombre}`); sonando.setAttribute('aria-label', sonando.title);
-});
+// La radio sigue al salir de Estar: su control acompaña al librero y a las secciones.
+const radioApp = radioFlotante((q) => api.buscarRadios(q));
 
 function cambiarVista(vista) {
   if (vista === 'organizar') { organizar(); return; }
@@ -244,7 +241,7 @@ async function cambiarLibro(id, parche) {
 /** Mientras una sección está abierta, la estantería 3D descansa. */
 function seccion(s, inicial) {
   const abrirAutor = (a) => seccion('autores', a);
-  if (s === 'estar') { abrirEstar({ api, avisar, escena, obtener: () => estado.libros, cambiar: cambiarLibro, abrirLibro: abrir, abrirAutor, abrirClima: () => seccion('clima'), alCerrar: () => muelle.querySelector('[data-foco=estar]')?.focus() }); return; }
+  if (s === 'estar') { abrirEstar({ api, avisar, escena, obtener: () => estado.libros, cambiar: cambiarLibro, abrirLibro: abrir, abrirAutor, abrirClima: () => seccion('clima'), alCerrar: () => { radioApp.ubicar(); muelle.querySelector('[data-foco=estar]')?.focus(); } }); radioApp.ubicar(); return; }
   ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos, autores: abrirAutores, descubrir: abrirDescubrir })[s]({ seccion: s, inicial, api, avisar, libros: estado.libros, abrir, cambiar: cambiarLibro, abrirAutor, agregar, alCerrar: () => { if (!document.querySelector('dialog.descubrir[open]')) escena?.pausar(false); } });
   escena?.pausar(true);
 }
@@ -252,7 +249,7 @@ function ajustes() {
   abrirAjustes({
     api, avisar, libros: () => estado.libros, niveles: NIVELES, graficos: graficos(), alCambiarGraficos: usarGraficos, mueble: mueble(), alCambiarMueble: usarMueble,
     alDetectarGraficos: async () => { avisar(t('midiendo')); avisar(await detectarGraficos().catch(() => null) ?? t('sinGPU')); },
-    alCambiarIdioma: () => { pintarBarra(); refrescar(); },
+    alCambiarIdioma: () => { pintarBarra(); radioApp.idioma(); refrescar(); },
     alCambiarCarpeta: async () => { const e = recibir(await api.leer()); if (e) avisar(t(e)); else { refrescar(); avisar(t('carpetaLista')); } },
   });
 }
@@ -339,6 +336,20 @@ function guardarMiOrden(orden) {
   const lugares = previo?.aplicado === huella(estado.libros) ? previo.lugares : estado.libros.map((l) => [l.id, l.estante, l.posicion]);
   return () => localStorage.setItem('mi-orden', JSON.stringify({ lugares, aplicado: huella(orden) }));
 }
+/** Dos preguntas antes de guardar: si el librero real ya cambió, y si se reemplaza el orden actual. En ambas, lo seguro es no tocar nada. */
+async function confirmarOrden(propuesta, idea) {
+  const fila = (ls) => ls.filter((l) => l.estante && !l.fuera && l.posicion !== 'atras').slice(0, 7).map((l) => ({ ...l, portada: '' })), nombre = t(`idea_${idea}`), n = propuesta.movidos;
+  if (!await preguntar({
+    clase: 'p-fila', paso: [1, 2], libros: fila(propuesta.libros), titulo: di('¿Ya moviste los libros de verdad?', 'Have you moved the real books?'),
+    texto: di(`«${nombre}» es una simulación. ${n ? `Para que sea cierta, ${n === 1 ? '1 libro tiene' : `${n} libros tienen`} que cambiar de repisa en tu librero.` : 'Cambia el orden dentro de cada repisa.'}`, `“${nombre}” is a simulation. ${n ? `To make it real, ${n === 1 ? '1 book has' : `${n} books have`} to change shelves in your bookcase.` : 'It changes the order within each shelf.'}`),
+    si: di('Sí, ya los moví', 'Yes, I moved them'), no: di('No, sigue igual', 'No, it is the same'),
+  })) return false;
+  return preguntar({
+    clase: 'p-fila p-cambio', paso: [2, 2], pierde: true, libros: fila(estado.libros), despues: fila(propuesta.libros), titulo: di('¿Seguro que tu librero quedó así?', 'Sure your bookcase looks like this now?'),
+    texto: idea === 'mio' ? di('Tu orden anterior vuelve a ser el de tu librero.', 'Your previous order becomes your bookcase again.') : di(`«${nombre}» pasa a ser tu orden. El que tienes ahora queda guardado, por si quieres volver.`, `“${nombre}” becomes your order. The one you have now is kept in case you want it back.`),
+    si: di('Sí, quedó así', 'Yes, it looks like this'), no: di('Mejor dejarlo como estaba', 'Leave it as it was'),
+  });
+}
 function pintarOrganizar(vuelo) {
   const mio = miOrden();
   const ideas = IDEAS.map((id) => ({ id, p: proponer(estado.libros, id, idiomaActual()) })).filter(({ id, p }) => p && !(id === 'reunir' && !p.movidos));
@@ -353,7 +364,7 @@ function pintarOrganizar(vuelo) {
     aplicar: async () => {
       // Probar ideas nunca guarda; solo se guarda al confirmar que el librero real ya cambió.
       const { propuesta } = estado;
-      if (estado.idea !== 'mio' && !await preguntar({ clase: 'p-fila', libros: propuesta.libros.slice(0, 5).map((l) => ({ ...l, portada: '' })), titulo: di('¿Ya ordenaste así tu librero?', 'Is your real bookcase arranged this way?'), texto: t('confirmarOrden'), si: t('aplicarOrden'), no: di('Todavía no', 'Not yet') })) return;
+      if (!await confirmarOrden(propuesta, estado.idea)) return;
       if (estado.propuesta !== propuesta) return; // cambió mientras se preguntaba
       const orden = propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
       estado.idea = null;
@@ -491,7 +502,7 @@ async function agregar(datos = {}) {
 
 addEventListener('keydown', (e) => {
   if (!listo) { escena?.saltar(); return; }
-  if (document.querySelector('dialog[open]')) return;
+  if (document.querySelector('dialog[open], .m-lista:popover-open')) return;
   if (e.key === 'Escape' && e.target.closest?.('select')) return; // Escape cierra primero la lista, no lo que hay detrás
   if (e.key === 'Escape' && escena?.soltar()) return;
   if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }

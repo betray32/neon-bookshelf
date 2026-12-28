@@ -1,4 +1,4 @@
-import { espera, h, segmento } from '../dom.js';
+import { espera, h, segmento, urlTapa } from '../dom.js';
 import * as A from './ajedrez.js';
 import * as D from './damas.js';
 import { GUIAS, PREGUNTAS, enPeligro, motivos, recorrer } from './guia.js';
@@ -246,7 +246,7 @@ function memoria({ libros }) {
   const caja = h('div', { className: 'j-memoria' }), estado = h('p', { className: 'j-estado', role: 'status' }), mandos = h('div', { className: 'j-mandos' });
   const conTapa = [...new Map(libros.filter((l) => l.portada).map((l) => [l.titulo, l])).values()];
   function empezar() { clearTimeout(espera); cartas = barajar(barajar(conTapa).slice(0, Number(pares)).flatMap((l) => [l, l])); vistas = []; halladas = new Set(); intentos = 0; caja.style.setProperty('--an', pares === '8' ? 4 : pares === '12' ? 6 : 8);
-    caja.replaceChildren(...cartas.map((l, i) => h('button', { onclick: () => tocar(i) }, h('span', { className: 'giro' }, h('span', { className: 'dorso' }, '✦'), h('img', { src: `/portadas/${l.portada}`, alt: '' }))))); pintar(); }
+    caja.replaceChildren(...cartas.map((l, i) => h('button', { onclick: () => tocar(i) }, h('span', { className: 'giro' }, h('span', { className: 'dorso' }, '✦'), h('img', { src: urlTapa(l.portada, 420), alt: '' }))))); pintar(); }
   function tocar(i) {
     if (vistas.length === 2 || vistas.includes(i) || halladas.has(cartas[i].id)) return;
     vistas.push(i);
@@ -273,7 +273,7 @@ function adivina({ libros }) {
   function otra() { if (!cola.length) cola = barajar(unicos); actual = cola.pop(); elegida = null; opciones = barajar([actual, ...barajar(unicos.filter((l) => l !== actual && l.autor !== actual.autor)).slice(0, 3)]); pintar(); }
   function elegir(l) { if (elegida) return; elegida = l; van++; if (l === actual) { bien++; racha++; if (racha > leer('racha', 0)) anotar('racha', racha); } else racha = 0; pintar(); caja.querySelector('.primario').focus(); }
   function pintar() {
-    caja.replaceChildren(h('blockquote', {}, elegida ? actual.descripcion : ocultar(actual.descripcion, actual).split('█████').flatMap((x, i) => (i ? [h('i', { className: 'tapado', role: 'img', 'aria-label': di('tapado', 'hidden') }), x] : [x]))), h('div', { className: 'j-opciones' }, opciones.map((l) => h('button', { className: elegida ? (l === actual ? 'buena' : l === elegida ? 'mala' : 'otra') : '', onclick: () => elegir(l) }, h('img', { src: `/portadas/${l.portada}`, alt: '' }), h('b', {}, l.titulo), h('small', {}, l.autor)))), elegida ? h('button', { className: 'primario', onclick: otra }, di('Otro libro', 'Another book')) : '');
+    caja.replaceChildren(h('blockquote', {}, elegida ? actual.descripcion : ocultar(actual.descripcion, actual).split('█████').flatMap((x, i) => (i ? [h('i', { className: 'tapado', role: 'img', 'aria-label': di('tapado', 'hidden') }), x] : [x]))), h('div', { className: 'j-opciones' }, opciones.map((l) => h('button', { className: elegida ? (l === actual ? 'buena' : l === elegida ? 'mala' : 'otra') : '', onclick: () => elegir(l) }, h('img', { src: urlTapa(l.portada, 420), alt: '' }), h('b', {}, l.titulo), h('small', {}, l.autor)))), elegida ? h('button', { className: 'primario', onclick: otra }, di('Otro libro', 'Another book')) : '');
     estado.textContent = !elegida ? di('¿De qué libro hablo?', 'Which book is it?') : elegida === actual ? di('¡Ese es!', 'That’s the one!') : di(`Era ${actual.titulo}.`, `It was ${actual.titulo}.`);
     datos.replaceChildren(...[[di('Aciertos', 'Correct'), di(`${bien} de ${van}`, `${bien} of ${van}`)], [di('Racha', 'Streak'), racha], [di('Mejor racha', 'Best streak'), leer('racha', 0)]].map(([a, b]) => h('div', {}, h('span', {}, a), h('strong', {}, String(b)))));
   }

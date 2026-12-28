@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { access, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, session, shell, systemPreferences } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, net, protocol, session, shell, systemPreferences } from 'electron';
 import { esBusqueda } from '../src/catalogos.js';
 import { esPortada } from '../src/inventario.js';
 import { guardar, leer } from './almacen.js';
@@ -27,6 +27,17 @@ let ventana, carpeta, vigia;
 const existe = (r) => access(r).then(() => true, () => false);
 const rutaConfig = () => join(app.getPath('userData'), 'config.json');
 const ruta = () => join(carpeta, ARCHIVO);
+
+// Una portada de 1.800 px reducida de golpe por la ventana queda con dientes de sierra. Aquí se achica suave y se recuerda mientras la app está abierta.
+const ANCHOS = new Set([220, 420]), miniaturas = new Map();
+async function miniatura(ruta, ancho) {
+  const clave = `${ancho} ${ruta}`;
+  if (miniaturas.has(clave)) return miniaturas.get(clave);
+  const original = await readFile(ruta), img = nativeImage.createFromBuffer(original);
+  const chica = img.isEmpty() || img.getSize().width <= ancho ? original : img.resize({ width: ancho, quality: 'best' }).toJPEG(90);
+  miniaturas.set(clave, chica);
+  return chica;
+}
 
 /** Lleva las portadas a otra carpeta sin reemplazar las que ya estén ahí. */
 async function copiarPortadas(desde, hasta) {
@@ -153,7 +164,8 @@ if (!process.env.BIBLIOTECA_PRUEBA && !app.requestSingleInstanceLock()) {
       const camino = decodeURIComponent(new URL(pedido.url).pathname), portada = camino.startsWith(`/${PORTADAS}/`) && camino.slice(PORTADAS.length + 2);
       if (portada) {
         if (!esPortada(portada)) return new Response('', { status: 404 });
-        return readFile(join(carpeta, PORTADAS, portada)).then((b) => new Response(b, { headers: { 'Content-Type': 'image/jpeg' } }), () => new Response('', { status: 404 }));
+        const ancho = Number(new URL(pedido.url).searchParams.get('ancho')), ruta = join(carpeta, PORTADAS, portada);
+        return (ANCHOS.has(ancho) ? miniatura(ruta, ancho) : readFile(ruta)).then((b) => new Response(b, { headers: { 'Content-Type': 'image/jpeg' } }), () => new Response('', { status: 404 }));
       }
       const remota = [['/noticia/', foto], ['/tapa/', tapa]].find(([p]) => camino.startsWith(p));
       if (remota) return remota[1](camino.slice(remota[0].length)).then((f) => (f ? new Response(f.cuerpo, { headers: { 'Content-Type': f.tipo, 'Cache-Control': 'max-age=86400' } }) : new Response('', { status: 404 })), () => new Response('', { status: 404 }));
