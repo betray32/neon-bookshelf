@@ -1,5 +1,8 @@
 import { LISTA_MONEDAS, formatoMoneda, h, moneda, segmento } from './dom.js';
+import { panelClima } from './clima.js';
 import { aCSV, aniosDeCompra, gastos } from './inventario.js';
+import { panelJuegos } from './juegos/vistas.js';
+import { panelNoticias } from './noticias.js';
 import { IDIOMAS, elegirIdioma, idiomaActual, t } from './textos.js';
 
 function ventana(titulo, clase, contenido) {
@@ -74,14 +77,29 @@ function panelGastos(libros, anios, anio, ver) {
   ];
 }
 
+/* ---------- Secciones ---------- */
+
+export function abrirNoticias({ api, avisar, libros, alCerrar }) {
+  ventana(t('noticias'), 'descubrir', () => panelNoticias({ api, avisar, libros })).addEventListener('close', alCerrar);
+}
+export function abrirClima({ api, libros, abrir, alCerrar }) {
+  ventana(t('clima'), 'descubrir', (cerrar) => panelClima({ api, libros, abrirLibro: (id) => { cerrar(); abrir(id); } })).addEventListener('close', alCerrar);
+}
+export function abrirJuegos({ libros, alCerrar }) {
+  let juegos;
+  ventana(t('juegos'), 'descubrir', () => (juegos = panelJuegos({ libros })).el).addEventListener('close', () => { juegos.limpiar(); alCerrar(); });
+}
+
 /* ---------- Ajustes ---------- */
 
-export function abrirAjustes({ api, avisar, libros, alCambiarIdioma, alCambiarCarpeta }) {
+export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiarGraficos, alDetectarGraficos, alCambiarIdioma, alCambiarCarpeta }) {
   const d = ventana(t('ajustes'), 'chica', () => {
     const ruta = h('code');
     api.carpeta().then((r) => { ruta.textContent = r.carpeta ?? ''; });
     return h('div', { className: 'ajustes' },
       h('div', { className: 'campo' }, t('idioma'), segmento('idioma', t('idioma'), IDIOMAS.map((i) => [i, { es: 'Español', en: 'English' }[i]]), idiomaActual(), (i) => { elegirIdioma(i); alCambiarIdioma(); d.close(); })),
+      h('div', { className: 'campo' }, t('graficos'), segmento('graficos', t('graficos'), niveles.map((n) => [n, t(`graficos_${n}`)]), graficos, (n) => { alCambiarGraficos(n); d.close(); }), h('p', { className: 'nota' }, t('graficosTexto')),
+        h('div', { className: 'pie' }, h('button', { 'data-foco': 'detectar', onclick: () => { d.close(); alDetectarGraficos(); } }, t('detectar')))),
       h('label', { className: 'campo' }, t('moneda'), h('select', { onchange: (e) => { localStorage.setItem('moneda', e.target.value); alCambiarIdioma(); } }, LISTA_MONEDAS.map((m) => h('option', { selected: m === moneda() }, m)))),
       h('div', { className: 'campo' }, t('carpeta'), ruta, h('p', { className: 'nota' }, t('carpetaTexto')),
         h('div', { className: 'pie' },

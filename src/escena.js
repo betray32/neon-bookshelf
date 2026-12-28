@@ -9,6 +9,14 @@ import logo from './logo.svg?raw';
 import { FONDO, crearDetalle, crearLibro, medidas, soltar } from './libro3d.js';
 
 export const NEONES = ['#4fb4ff', '#ff6fa8', '#ffb347', '#5ff0c0', '#a98bff', '#ff7a5c'];
+/** Cuánto trabajo se le pide a la tarjeta gráfica. `nitidez` es el tope de píxeles por punto. */
+const GRAFICOS = {
+  alta: { nitidez: 2, muestras: 4, resplandor: true, sombras: 2048, luces: 6, polvo: true },
+  media: { nitidez: 1.3, muestras: 2, resplandor: true, sombras: 1024, luces: 3, polvo: true },
+  fluida: { nitidez: 1.25, muestras: 4, resplandor: false, sombras: 0, luces: 2, polvo: false },
+};
+export const NIVELES = Object.keys(GRAFICOS);
+const HOLGURA = 16; // ms por cuadro: lo justo para llegar a 60 cuadros por segundo con algo de margen
 const RADIO = 24, ANCHO = 21, FILA = 3.35, FOV = 42;
 const suave = (actual, meta, ritmo, dt) => actual + (meta - actual) * (1 - Math.exp(-ritmo * dt));
 const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -37,7 +45,8 @@ function tira(x0, x1, dentro, fuera, y0, y1) {
   return plana;
 }
 
-export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar }) {
+export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, graficos }) {
+  let nivel = GRAFICOS[graficos] ?? GRAFICOS.alta;
   const calmado = matchMedia('(prefers-reduced-motion: reduce)');
   const render = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   render.shadowMap.enabled = true;
@@ -124,7 +133,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   }
 
   function medir() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, nivel.nitidez);
     render.setPixelRatio(dpr); render.setSize(w, h);
     compositor.setPixelRatio(dpr); compositor.setSize(w, h);
     camara.aspect = w / h; camara.updateProjectionMatrix();
@@ -138,6 +147,16 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     acotar();
   }
   addEventListener('resize', medir);
+  function aplicarGraficos() {
+    brillo.enabled = nivel.resplandor;
+    polvo.visible = nivel.polvo;
+    sol.castShadow = nivel.sombras > 0;
+    if (nivel.sombras) sol.shadow.mapSize.set(nivel.sombras, nivel.sombras);
+    sol.shadow.map?.dispose(); sol.shadow.map = null; // se vuelve a crear del tamaño nuevo
+    focos.forEach((l, i) => { l.visible = i < nivel.luces; });
+    for (const r of [compositor.renderTarget1, compositor.renderTarget2]) { r.samples = nivel.muestras; r.dispose(); }
+    medir();
+  }
 
   /* ---------- Libros ---------- */
   const firma = (l) => JSON.stringify([l.titulo, l.autor, l.color, l.tinta, l.grosor, l.portada]);
@@ -161,13 +180,13 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     modo = 'carga';
     carga = { total: lista.length, saltar: false, t0: reloj };
     const minimo = calmado.matches ? 0 : 2600, inicio = performance.now();
+    let t0 = inicio;
     for (let i = 0; i < lista.length; i++) {
       const o = poner(lista[i]);
       o.orden = i;
       alProgreso(i + 1, lista.length);
-      // Reparte la carga para que el giro no se corte: unos 7 ms de trabajo por cuadro.
-      const cuota = carga.saltar || calmado.matches ? 24 : Math.max(1, Math.ceil(lista.length / 130));
-      if ((i + 1) % cuota === 0) await new Promise(requestAnimationFrame);
+      // Reparte la carga para que el giro no se corte: pocos ms de trabajo por cuadro, sea cual sea el equipo.
+      if (performance.now() - t0 > (carga.saltar || calmado.matches ? 60 : 5)) { await new Promise(requestAnimationFrame); t0 = performance.now(); }
     }
     while (!carga.saltar && performance.now() - inicio < minimo) await new Promise(requestAnimationFrame);
   }
@@ -685,11 +704,53 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     polvo.position.set(cam.x * .6, cam.y, 0); if (!calmado.matches) polvo.rotation.z = reloj * .008;
     compositor.render(dt);
   }
-  medir();
+  aplicarGraficos();
   render.setAnimationLoop(cuadro);
 
+  /** Dibuja el librero ya armado con un nivel y devuelve los ms que tarda cada cuadro. Todo ocurre antes de que la pantalla se actualice. */
+  function cronometrar(n) {
+    const previo = nivel, gl = render.getContext(), pixel = new Uint8Array(4);
+    let ms = 0;
+    const antes = [...libros.values()].map(({ malla: m }) => [m, m.position.clone(), m.rotation.clone(), m.scale.x, m.visible]);
+    const vista = [emblema.visible, repisas.visible, escena.fog.near, escena.fog.far, camara.position.clone(), camara.quaternion.clone()];
+    // Varios cuadros seguidos, como en uso real: el procesador prepara uno mientras la tarjeta dibuja el anterior.
+    const dibujar = (veces) => { const t = performance.now(); for (let i = 0; i < veces; i++) compositor.render(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return (performance.now() - t) / veces; };
+    try {
+      nivel = GRAFICOS[n]; aplicarGraficos();
+      for (const { malla: m, meta: d } of libros.values()) if (d) { m.position.set(d.x, d.y, d.z); m.rotation.set(0, d.giro + d.frente, d.vuelco); m.scale.setScalar(Math.max(d.escala, .001)); m.visible = d.escala > 0; }
+      emblema.visible = false; repisas.visible = true; escena.fog.near = 30; escena.fog.far = 60;
+      camara.position.set(meta.x, meta.y, meta.d); camara.lookAt(meta.x, meta.y, 0); camara.updateMatrixWorld();
+      dibujar(1); // el primero prepara sombreadores y texturas
+      ms = dibujar(2);
+      // La tarjeta parte a baja velocidad: si está cerca de lograrlo, se le da tiempo de tomar ritmo.
+      for (let i = 0; i < 6 && ms > HOLGURA && ms < HOLGURA * 2.5; i++) ms = Math.min(ms, dibujar(6));
+    } finally {
+      for (const [m, p, r, e, ver] of antes) { m.position.copy(p); m.rotation.copy(r); m.scale.setScalar(e); m.visible = ver; }
+      [emblema.visible, repisas.visible, escena.fog.near, escena.fog.far] = vista;
+      camara.position.copy(vista[4]); camara.quaternion.copy(vista[5]); camara.updateMatrixWorld();
+      nivel = previo; aplicarGraficos(); compositor.render(0);
+    }
+    return ms;
+  }
+  /** Busca el nivel más vistoso que este equipo mueve con fluidez. Parte por el liviano y se detiene en cuanto uno se queda corto. */
+  async function detectar() {
+    const ms = {};
+    let mejor = 'fluida';
+    for (const n of NIVELES.toReversed()) {
+      await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+      ms[n] = cronometrar(n);
+      if (ms[n] > HOLGURA) break;
+      mejor = n;
+    }
+    const gl = render.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), tarjeta = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    return { nivel: mejor, ms, equipo: tarjeta.match(/^ANGLE \([^,]+, (?:ANGLE Metal Renderer: )?(.+?)(?: \(0x|,| Direct3D| OpenGL)/)?.[1] ?? '' };
+  }
+
   return {
-    cargar, entrar, sincronizar, ordenar, elegir, cerrar, acercar,
+    /** Detiene el dibujo cuando algo tapa la escena completa. */
+    pausar: (si) => render.setAnimationLoop(si ? null : cuadro),
+    graficos: (n) => { nivel = GRAFICOS[n] ?? GRAFICOS.alta; aplicarGraficos(); },
+    detectar, cargar, entrar, sincronizar, ordenar, elegir, cerrar, acercar,
     soltar: () => { if (llevado) { arrastre = null; dejar(); return true; } return false; },
     saltar: () => { if (carga) carga.saltar = true; },
     /** Aleja la vista hasta mostrar el librero completo junto al panel. */

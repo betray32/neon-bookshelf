@@ -13,7 +13,10 @@
 - **Organize** with previews that fly every book into a new order: by author, category, period or color. Your own order stays saved.
 - **Read** when each book was written, what the author was doing then, and who they were.
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
-- **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer.
+- **Follow** book news from 28 publishers, magazines and blogs in Latin America and Spain, and check the weather. These two panels are in Spanish for now.
+- **Play** Minesweeper, chess, checkers, blackjack, and two games made from your own books. Also in Spanish for now.
+- **Run it on older computers**: it measures the hardware and picks a graphics level.
+- **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer. News and weather go online only when you open them.
 
 ## Install
 

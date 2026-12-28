@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, shell } from 'electron';
 import { esPortada } from '../src/inventario.js';
 import { guardar, leer } from './almacen.js';
+import { buscarLugar, clima, esNoticia, foto, lugarPorConexion, noticias } from './red.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RAIZ, 'dist');
@@ -89,6 +90,12 @@ responder('portada:guardar', async (bytes) => {
   await writeFile(join(carpeta, PORTADAS, nombre), jpg);
   return { nombre };
 });
+// Solo noticias ya leídas, y siempre en el navegador del sistema.
+responder('enlace:abrir', async (url) => { if (!esNoticia(url)) return { error: 'enlace' }; await shell.openExternal(url); return {}; });
+responder('noticias:leer', (forzar) => noticias(forzar === true));
+responder('clima:leer', clima);
+responder('clima:buscar', buscarLugar);
+responder('clima:conexion', lugarPorConexion);
 responder('carpeta:actual', async () => ({ carpeta }));
 responder('carpeta:abrir', async () => ({ error: await shell.openPath(carpeta) ? 'archivo' : undefined }));
 responder('carpeta:elegir', async () => {
@@ -133,6 +140,7 @@ if (!process.env.BIBLIOTECA_PRUEBA && !app.requestSingleInstanceLock()) {
         if (!esPortada(portada)) return new Response('', { status: 404 });
         return readFile(join(carpeta, PORTADAS, portada)).then((b) => new Response(b, { headers: { 'Content-Type': 'image/jpeg' } }), () => new Response('', { status: 404 }));
       }
+      if (camino.startsWith('/noticia/')) return foto(camino.slice(9)).then((f) => (f ? new Response(f.cuerpo, { headers: { 'Content-Type': f.tipo, 'Cache-Control': 'max-age=86400' } }) : new Response('', { status: 404 })), () => new Response('', { status: 404 }));
       const archivo = normalize(join(DIST, camino));
       if (!archivo.startsWith(DIST + sep)) return new Response('', { status: 404 });
       return net.fetch(pathToFileURL(archivo).href);

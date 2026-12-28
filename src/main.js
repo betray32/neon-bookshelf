@@ -1,19 +1,35 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './estilos.css';
 import { h, segmento } from './dom.js';
-import { crearEscena, NEONES } from './escena.js';
+import { crearEscena, NEONES, NIVELES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
 import { AGRUPACIONES, agrupar, buscar, cambiarRepisa, moverLibro, porAutor, semilla } from './inventario.js';
 import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
 import { panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
-import { abrirAjustes, abrirGastos, abrirLista } from './ventanas.js';
+import { abrirAjustes, abrirClima, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
 import { elegirIdioma, idiomaActual, idiomaInicial, t } from './textos.js';
 
 const api = window.biblioteca;
 const app = document.getElementById('app');
 // Cada vista recuerda su agrupación. Las portadas no dependen del orden físico; los lomos lo siguen.
 const VISTAS = { portadas: 'genero', lomos: 'estante' };
+// Se guarda en este computador, no en la carpeta sincronizada: cada equipo usa el suyo.
+const graficosElegidos = () => [localStorage.getItem('graficos')].find((n) => NIVELES.includes(n));
+// Mientras no se conozca el equipo se usa lo más liviano.
+const graficos = () => graficosElegidos() ?? 'fluida';
+function usarGraficos(n) {
+  localStorage.setItem('graficos', n);
+  document.body.classList.toggle('fluida', n === 'fluida');
+  escena?.graficos(n);
+}
+/** Mide este equipo y deja el nivel que le acomoda. */
+async function detectarGraficos() {
+  if (!escena) return;
+  const r = await escena.detectar();
+  usarGraficos(r.nivel);
+  return t('graficosDetectados', t(`graficos_${r.nivel}`), r.equipo);
+}
 const agrupacionDe = (vista) => [localStorage.getItem(`agrupar-${vista}`), VISTAS[vista]].find((a) => AGRUPACIONES.includes(a));
 const vistaInicial = localStorage.getItem('vista') === 'lomos' ? 'lomos' : 'portadas';
 const estado = { libros: [], version: null, q: '', vista: vistaInicial, por: agrupacionDe(vistaInicial), abierto: null, editando: false, organizando: false, idea: null, propuesta: null };
@@ -119,6 +135,7 @@ const panel = h('aside', { className: 'panel', hidden: true });
 const etiqueta = h('div', { className: 'etiqueta', 'aria-hidden': 'true' });
 const ayuda = h('p', { className: 'ayuda' });
 const barra = h('header', { className: 'barra' });
+const muelle = h('nav', { className: 'muelle' });
 const controles = h('div', { className: 'controles' });
 const buscador = h('input', { type: 'search', id: 'buscador', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-controls': 'sugerencias', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
 const sugerencias = h('ul', { id: 'sugerencias', role: 'listbox', hidden: true });
@@ -140,6 +157,8 @@ function pintarBarra() {
       h('button', { className: 'texto', onclick: () => abrirGastos(estado.libros) }, t('gastos')),
       h('button', { className: 'texto', onclick: ajustes }, t('ajustes')),
       h('button', { className: 'primario', onclick: () => agregar() }, t('agregar'))));
+  muelle.setAttribute('aria-label', t('secciones'));
+  muelle.replaceChildren(...['noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, t(s))));
   controles.replaceChildren(
     h('button', { onclick: () => escena?.inicio() }, t('inicio')),
     h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, '−'),
@@ -159,9 +178,15 @@ function cambiarVista(vista) {
   setTimeout(() => ayuda.classList.add('vista'), 7000);
 }
 
+/** Mientras una sección está abierta, la estantería 3D descansa. */
+function seccion(s) {
+  ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos })[s]({ api, avisar, libros: estado.libros, abrir, alCerrar: () => escena?.pausar(false) });
+  escena?.pausar(true);
+}
 function ajustes() {
   abrirAjustes({
-    api, avisar, libros: () => estado.libros,
+    api, avisar, libros: () => estado.libros, niveles: NIVELES, graficos: graficos(), alCambiarGraficos: usarGraficos,
+    alDetectarGraficos: async () => { avisar(t('midiendo')); avisar(await detectarGraficos().catch(() => null) ?? t('sinGPU')); },
     alCambiarIdioma: () => { pintarBarra(); refrescar(); },
     alCambiarCarpeta: async () => { const e = recibir(await api.leer()); if (e) avisar(t(e)); else { refrescar(); avisar(t('carpetaLista')); } },
   });
@@ -254,6 +279,8 @@ function pintarOrganizar(vuelo) {
     ideas: ideas.map(({ id, p }) => ({ id, movidos: p.movidos })), idea: estado.idea, propuesta: estado.propuesta, notas: observar(estado.libros, idiomaActual()),
     elegir: (idea) => { estado.idea = idea; pintarOrganizar(true); },
     aplicar: async () => {
+      // Probar ideas nunca guarda; solo se guarda al confirmar que el librero real ya cambió.
+      if (estado.idea !== 'mio' && !confirm(t('confirmarOrden'))) return;
       const orden = estado.propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
       estado.idea = null;
       if (await reordenar((ls) => aplicarOrden(ls, orden), () => t(esMio ? 'ordenRecuperado' : 'ordenAplicado'))) {
@@ -388,6 +415,7 @@ addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 /* ---------- Inicio ---------- */
 
 async function iniciar() {
+  document.body.classList.toggle('fluida', graficos() === 'fluida');
   const texto = h('p', { role: 'status' });
   const linea = h('i');
   const portada = h('div', { className: 'portada' }, h('h1', {}, __NOMBRE__), h('div', { className: 'avance' }, linea), texto);
@@ -399,6 +427,7 @@ async function iniciar() {
   ]);
   try {
     escena = crearEscena(document.getElementById('escena'), {
+      graficos: graficos(),
       alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando && !estado.organizando) abrir(id); },
       alCerrar: () => { if (!estado.organizando) cerrarPanel(); },
       alSoltar: (id, destino) => reubicar(id, (ls) => moverLibro(ls, id, destino)),
@@ -417,16 +446,22 @@ async function iniciar() {
     console.error(e);
     escena = null;
   }
+  let detectado;
+  if (escena && !graficosElegidos()) {
+    texto.textContent = t('midiendo');
+    ordenar(); // arma el librero para medir con él
+    try { detectado = await detectarGraficos(); } catch (e) { console.error(e); }
+  }
   listo = true;
   pintarBarra();
-  app.append(barra, vacio, panel, controles, ayuda, etiqueta);
+  app.append(barra, vacio, panel, muelle, controles, ayuda, etiqueta);
   document.body.classList.add('lista');
   ordenar();
   escena?.entrar();
   setTimeout(() => ayuda.classList.add('vista'), 9000);
   portada.classList.add('salida');
   setTimeout(() => portada.remove(), 700);
-  if (error) avisar(t(error));
+  if (error) avisar(t(error)); else if (detectado) avisar(detectado);
   if (!escena) { avisar(t('sinGPU')); abrirLista(() => visibles, abrir); }
   api.alCambiar(releer);
   addEventListener('focus', releer);

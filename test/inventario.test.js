@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { guardar, leer } from '../electron/almacen.js';
 import { aCSV, agrupar, buscar, buscarRepetido, cambiarRepisa, contraste, gastos, leerPrecio, limpiarInventario, limpiarLibro, moverLibro } from '../src/inventario.js';
 import { IDEAS, anioDe, aplicarOrden, observar, proponer } from '../src/organizar.js';
+import { leerFeed } from '../src/rss.js';
+import { autoresEn } from '../src/fuentes.js';
+import { cielo, luna } from '../src/clima.js';
 import { TEXTOS } from '../src/textos.js';
 
 const l = (id, titulo, autor = '', mas = {}) => limpiarLibro({ id, titulo, autor, ...mas });
@@ -139,4 +142,18 @@ test('juntar autores los deja en una sola repisa y aplicar se puede deshacer', (
   const aplicado = aplicarOrden(librero, p.libros);
   assert.deepEqual(aplicado, p.libros);
   assert.deepEqual(aplicarOrden(aplicado, librero), librero);
+});
+
+test('noticias: lee RSS y Atom como texto plano y solo enlaces https', () => {
+  const [a, b] = leerFeed(`<rss><item><title><![CDATA[Vuelve &#8220;Borges&#8221; <b>hoy</b>]]></title><link>https://x.cl/1</link><pubDate>Mon, 28 Dec 2026 10:00:00 GMT</pubDate><description>&lt;p&gt;Un &lt;script&gt;malo()&lt;/script&gt;ensayo&lt;/p&gt;</description><enclosure url="https://x.cl/a.jpg?w=1&amp;h=2" type="image/jpeg"/></item>
+    <item><title>Mala</title><link>javascript:alert(1)</link></item><entry><title>Atom</title><link rel="alternate" href="https://x.cl/2"/><updated>2026-12-27T00:00:00Z</updated></entry></rss>`);
+  assert.deepEqual([a.titulo, a.enlace, a.resumen, a.imagen], ['Vuelve “Borges” hoy', 'https://x.cl/1', 'Un ensayo', 'https://x.cl/a.jpg?w=1&h=2']);
+  assert.equal(b.enlace, 'https://x.cl/2');
+  assert.deepEqual(autoresEn(a, ['Jorge Luis Borges', 'Franz Kafka']), ['Jorge Luis Borges']);
+  assert.deepEqual(autoresEn({ titulo: 'Habla García', resumen: '', temas: [] }, ['Gabriel García']), []);
+});
+
+test('clima: cielo y luna', () => {
+  assert.equal(cielo(0)[1], 'Despejado'); assert.equal(cielo(95)[2], 'tormenta');
+  assert.ok(Math.abs(luna(new Date('2025-01-13T22:27Z')) - .5) < .03); // luna llena conocida
 });

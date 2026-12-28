@@ -17,7 +17,7 @@ export const TEXTOS = {
     idea_lectura: 'Por lectura', idea_lectura_texto: 'Lo que lees y lo pendiente arriba; lo ya leído al final.',
     cambian: (c) => (c === 0 ? 'Ninguno cambia de repisa' : c === 1 ? '1 cambia de repisa' : `${c} cambian de repisa`), quedaria: 'Cómo quedaría', llegan: (c) => (c === 1 ? 'Llega 1 libro' : `Llegan ${c} libros`), desde: (r) => (r ? `desde ${r}` : 'sin repisa hoy'), ordenFinal: 'Orden final, de izquierda a derecha',
     entre: (a, b) => `De la ${a} a la ${b}`, yMas: (c) => ` y ${c} más`, ahoraEn: (r) => (r ? `Hoy está en ${r}` : 'Hoy no tiene repisa'),
-    aplicarOrden: 'Usar este orden', descargarPasos: 'Descargar los pasos', ordenAplicado: 'El librero ya tiene el nuevo orden. El tuyo quedó guardado.', ordenRecuperado: 'Recuperaste tu orden', loQueNoto: 'Lo que noto en tu librero',
+    aplicarOrden: 'Usar este orden', confirmarOrden: '¿Ya ordenaste así tu librero real? Si aceptas, este orden reemplaza al actual. Si cancelas, sigue siendo solo una vista previa.', descargarPasos: 'Descargar los pasos', ordenAplicado: 'El librero ya tiene el nuevo orden. El tuyo quedó guardado.', ordenRecuperado: 'Recuperaste tu orden', loQueNoto: 'Lo que noto en tu librero',
     notaDisperso: (a, r) => `${a} está repartido en ${r.length} repisas: ${r.join(', ')}.`, notaDispersos: (c) => (c === 1 ? 'Otro autor también está en más de una repisa.' : `Otros ${c} autores también están en más de una repisa.`),
     notaLlena: (a, x, b, y) => `${a} es la más cargada (${x} libros) y ${b} la que tiene más espacio (${y}).`, notaRepetido: (t, c, r) => `Tienes «${t}» ${c} veces${r.length ? `, en ${r.join(' y ')}` : ''}.`, notaSinRepisa: (c) => (c === 1 ? 'Un libro no tiene repisa.' : `${c} libros no tienen repisa.`),
     epoca_antigua: 'Antigüedad', epoca_media: 'Edad Media', epoca_moderna: 'Siglos XVI a XVIII', epoca_xix: 'Siglo XIX', epoca_xx1: '1900 a 1949', epoca_xx2: '1950 a 1999', epoca_xxi: 'Desde 2000', epoca_: 'Sin fecha',
@@ -31,7 +31,7 @@ export const TEXTOS = {
     vista: 'Vista', vista_lomos: 'Lomos', vista_portadas: 'Portadas',
     agrupar: 'Agrupar por', grupo_estante: 'Repisa', grupo_genero: 'Categoría', grupo_autor: 'Autor', grupo_estado: 'Lectura', grupo_estrellas: 'Puntaje',
     sin_estante: 'Sin repisa', sin_genero: 'Sin categoría', sin_autor: 'Sin autor',
-    lista: 'Lista', gastos: 'Gastos', ajustes: 'Ajustes', idioma: 'Idioma', mas: 'Acercar', menos: 'Alejar', inicio: 'Ver todo',
+    lista: 'Lista', gastos: 'Gastos', ajustes: 'Ajustes', graficos: 'Gráficos', graficos_alta: 'Alta', graficos_media: 'Media', graficos_fluida: 'Fluida', graficosTexto: 'Si se ve lento, elige Media o Fluida. Fluida quita sombras y resplandor, y baja la nitidez. Solo cambia en este computador.', detectar: 'Detectar mi equipo', midiendo: 'Midiendo tu equipo…', graficosDetectados: (n, e) => `Gráficos en ${n}, lo más fluido y vistoso para ${e || 'este equipo'}`, idioma: 'Idioma', mas: 'Acercar', menos: 'Alejar', inicio: 'Ver todo',
     ayuda: 'Rueda para recorrer, Ctrl + rueda para acercar, arrastra para moverte',
     ayudaRepisa: 'Mantén presionado un libro y arrástralo para cambiarlo de lugar', movido: (t, r) => (r ? `«${t}» ahora está en ${r}` : `«${t}» cambió de lugar`),
     faltaTitulo: 'Escribe el título para guardar el libro.', malPrecio: 'Revisa el precio: usa solo números, por ejemplo 12990.', malPrecioDecimal: 'Revisa el precio: usa números, por ejemplo 12.99.',
@@ -44,6 +44,8 @@ export const TEXTOS = {
     sinCompras: 'Aún no hay compras registradas', sinComprasTexto: 'Agrega la fecha de compra y el precio en la ficha de un libro y aquí verás cuánto gastaste cada año.',
     faltanPrecios: (c) => (c === 1 ? 'Un libro comprado este año no tiene precio y no suma al total.' : `${c} libros comprados este año no tienen precio y no suman al total.`),
     moneda: 'Moneda de los precios', carpeta: 'Carpeta de tus datos', carpetaTexto: 'Elige una carpeta de OneDrive, iCloud o Dropbox para ver los mismos libros en todos tus equipos.', abrirCarpeta: 'Abrir carpeta', cambiarCarpeta: 'Cambiar carpeta', carpetaLista: 'Carpeta de datos actualizada', descargar: 'Exportar a Excel (CSV)',
+    noticias: 'Noticias', clima: 'Clima', juegos: 'Juegos', secciones: 'Secciones', n_sinEnlace: 'No se pudo abrir la noticia.', 
+    
     generos: ['Novela', 'Cuentos', 'Poesía', 'Terror', 'Ciencia ficción', 'Fantasía', 'Policial', 'Ensayo', 'Filosofía', 'Historia', 'Biografía', 'Arte', 'Música'],
   },
   en: {
@@ -62,7 +64,7 @@ export const TEXTOS = {
     idea_lectura: 'By reading status', idea_lectura_texto: 'What you are reading and what is next on top; finished books last.',
     cambian: (c) => (c === 0 ? 'None change shelf' : c === 1 ? '1 changes shelf' : `${c} change shelf`), quedaria: 'How it would look', llegan: (c) => (c === 1 ? '1 book arrives' : `${c} books arrive`), desde: (r) => (r ? `from ${r}` : 'no shelf today'), ordenFinal: 'Final order, left to right',
     entre: (a, b) => `${a} to ${b}`, yMas: (c) => ` and ${c} more`, ahoraEn: (r) => (r ? `Now on ${r}` : 'No shelf today'),
-    aplicarOrden: 'Use this order', descargarPasos: 'Download the steps', ordenAplicado: 'The bookcase has its new order. Yours is saved.', ordenRecuperado: 'Your order is back', loQueNoto: 'What stands out in your bookcase',
+    aplicarOrden: 'Use this order', confirmarOrden: 'Have you already arranged your real bookcase this way? If you accept, this order replaces the current one. If you cancel, it stays a preview.', descargarPasos: 'Download the steps', ordenAplicado: 'The bookcase has its new order. Yours is saved.', ordenRecuperado: 'Your order is back', loQueNoto: 'What stands out in your bookcase',
     notaDisperso: (a, r) => `${a} is spread over ${r.length} shelves: ${r.join(', ')}.`, notaDispersos: (c) => (c === 1 ? 'One more author is on more than one shelf.' : `${c} more authors are on more than one shelf.`),
     notaLlena: (a, x, b, y) => `${a} is the fullest (${x} books) and ${b} has the most room (${y}).`, notaRepetido: (t, c, r) => `You have ${c} copies of “${t}”${r.length ? `, on ${r.join(' and ')}` : ''}.`, notaSinRepisa: (c) => (c === 1 ? 'One book has no shelf.' : `${c} books have no shelf.`),
     epoca_antigua: 'Antiquity', epoca_media: 'Middle Ages', epoca_moderna: '16th to 18th century', epoca_xix: '19th century', epoca_xx1: '1900 to 1949', epoca_xx2: '1950 to 1999', epoca_xxi: 'Since 2000', epoca_: 'No date',
@@ -76,7 +78,7 @@ export const TEXTOS = {
     vista: 'View', vista_lomos: 'Spines', vista_portadas: 'Covers',
     agrupar: 'Group by', grupo_estante: 'Shelf', grupo_genero: 'Category', grupo_autor: 'Author', grupo_estado: 'Reading', grupo_estrellas: 'Rating',
     sin_estante: 'No shelf', sin_genero: 'No category', sin_autor: 'No author',
-    lista: 'List', gastos: 'Spending', ajustes: 'Settings', idioma: 'Language', mas: 'Zoom in', menos: 'Zoom out', inicio: 'See all',
+    lista: 'List', gastos: 'Spending', ajustes: 'Settings', graficos: 'Graphics', graficos_alta: 'High', graficos_media: 'Medium', graficos_fluida: 'Smooth', graficosTexto: 'If it feels slow, choose Medium or Smooth. Smooth removes shadows and glow, and lowers sharpness. It only changes on this computer.', detectar: 'Detect my computer', midiendo: 'Measuring your computer…', graficosDetectados: (n, e) => `Graphics set to ${n}, the best smooth option for ${e || 'this computer'}`, idioma: 'Language', mas: 'Zoom in', menos: 'Zoom out', inicio: 'See all',
     ayuda: 'Scroll to browse, Ctrl + scroll to zoom, drag to move',
     ayudaRepisa: 'Press and hold a book, then drag it to a new place', movido: (t, r) => (r ? `“${t}” is now on ${r}` : `“${t}” was moved`),
     faltaTitulo: 'Enter a title to save the book.', malPrecio: 'Check the price: use digits only, for example 12990.', malPrecioDecimal: 'Check the price: use numbers, for example 12.99.',
@@ -89,6 +91,8 @@ export const TEXTOS = {
     sinCompras: 'No purchases recorded yet', sinComprasTexto: 'Add a purchase date and price to a book and you will see your yearly spending here.',
     faltanPrecios: (c) => (c === 1 ? 'One book bought this year has no price and is not in the total.' : `${c} books bought this year have no price and are not in the total.`),
     moneda: 'Currency for prices', carpeta: 'Your data folder', carpetaTexto: 'Choose a OneDrive, iCloud or Dropbox folder to see the same books on all your computers.', abrirCarpeta: 'Open folder', cambiarCarpeta: 'Change folder', carpetaLista: 'Data folder updated', descargar: 'Export to Excel (CSV)',
+    noticias: 'News', clima: 'Weather', juegos: 'Games', secciones: 'Sections', n_sinEnlace: 'The story could not be opened.', 
+    
     generos: ['Novel', 'Short stories', 'Poetry', 'Horror', 'Science fiction', 'Fantasy', 'Crime', 'Essay', 'Philosophy', 'History', 'Biography', 'Art', 'Music'],
   },
 };
