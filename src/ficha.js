@@ -29,7 +29,8 @@ export function ficha(l, { repisas, cambiar, cambiarRepisa, editar, cerrar, move
     seccion(t('estrellas'), h('div', { className: 'estrellas', role: 'group', 'aria-label': t('estrellas') }, [1, 2, 3, 4, 5].map((n) =>
       h('button', { className: n <= l.estrellas ? 'llena' : '', 'aria-label': t('estrella', n), 'aria-pressed': String(n === l.estrellas), 'data-foco': `e${n}`, onclick: () => cambiar({ estrellas: n === l.estrellas ? 0 : n }) }, estrella())))),
     seccion(t('gusto'), segmento('gusto', t('gusto'), [['si', t('si')], ['no', t('no')]], l.gusto, (gusto) => cambiar({ gusto }), true)),
-    seccion(t('estado'), segmento('estado', t('estado'), ESTADOS.slice(1).map((e) => [e, t(`estado_${e}`)]), l.estado, (estado) => cambiar({ estado }), true)),
+    seccion(t('estado'), segmento('estado', t('estado'), ESTADOS.slice(1).map((e) => [e, t(`estado_${e}`)]), l.estado, (estado) => cambiar({ estado }), true),
+      l.estado === 'leyendo' && h('label', { className: 'f-pagina' }, t('pagina'), h('input', { type: 'number', min: '1', max: '9999', value: l.pagina ?? '', 'data-foco': 'pagina', onchange: (e) => cambiar({ pagina: Number(e.target.value) || null }) }))),
     l.escrito && seccion(t('escrito'), h('p', { className: 'escrito' }, l.escrito)),
     l.momento && seccion(t('momento'), h('p', { className: 'lectura' }, l.momento)),
     l.biografia && seccion(t('biografia'), h('p', { className: 'lectura' }, l.biografia)),
@@ -59,7 +60,7 @@ async function comoPortada(archivo) {
   return new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', .88))).arrayBuffer());
 }
 
-export function formulario(l, { esNuevo, libros, guardarPortada, previsualizar, guardar, cancelar, eliminar }) {
+export function formulario(l, { esNuevo, buscador, libros, guardarPortada, previsualizar, guardar, cancelar, eliminar }) {
   const inicial = limpiarLibro({ color: COLORES[Math.floor(Math.random() * COLORES.length)], ...l, titulo: l.titulo || '-' });
   if (!l.titulo) inicial.titulo = '';
   const valores = (c) => [...new Set(libros.map((x) => x[c]).filter(Boolean))].sort((a, b) => a.localeCompare(b, idiomaActual(), { numeric: true }));
@@ -69,7 +70,7 @@ export function formulario(l, { esNuevo, libros, guardarPortada, previsualizar, 
   const fallo = h('p', { className: 'fallo', role: 'alert' });
   const color = h('input', { type: 'color', name: 'color', value: inicial.color, 'aria-label': t('color') });
   const area = (c, rows) => h('label', { className: 'campo' }, t(c), h('textarea', { name: c, rows, maxlength: '3000' }, inicial[c]));
-  let portada = inicial.portada;
+  let portada = inicial.portada, isbn = inicial.isbn;
   const archivo = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     if (!archivo.files[0]) return;
     const r = await comoPortada(archivo.files[0]).then(guardarPortada).catch(() => ({ error: 'malaPortada' }));
@@ -85,7 +86,7 @@ export function formulario(l, { esNuevo, libros, guardarPortada, previsualizar, 
   pintarPortada();
   const leer = () => {
     const d = Object.fromEntries(new FormData(nodo));
-    return { ...inicial, ...d, portada, grosor: Number(d.grosor), tinta: d.color === inicial.color ? inicial.tinta : tintaPara(d.color) };
+    return { ...inicial, ...d, portada, isbn, grosor: Number(d.grosor), tinta: d.color === inicial.color ? inicial.tinta : tintaPara(d.color) };
   };
   const ver = () => { fallo.textContent = ''; previsualizar(limpiarLibro({ ...leer(), titulo: leer().titulo.trim() || t('titulo') })); };
   let ocupado = false;
@@ -124,5 +125,21 @@ export function formulario(l, { esNuevo, libros, guardarPortada, previsualizar, 
     h('button', { type: 'button', onclick: cancelar }, t('cancelar')),
     !esNuevo && h('button', { type: 'button', className: 'texto eliminar', onclick: () => intentar(eliminar) }, t('eliminar'))));
   const original = JSON.stringify(leer());
-  return { nodo, cancelar, cambio: () => JSON.stringify(leer()) !== original, empezar: () => { nodo.elements.titulo.focus(); ver(); } };
+  /** Pone los datos de una búsqueda; quedan en el formulario para corregirlos. */
+  async function rellenar(d) {
+    for (const c of ['titulo', 'autor', 'editorial', 'anio', 'escrito', 'biografia']) if (d[c]) nodo.elements[c].value = d[c];
+    const delAutor = libros.find((x) => x.autor === d.autor && x.genero);
+    if (delAutor && !nodo.elements.genero.value) nodo.elements.genero.value = delAutor.genero;
+    isbn = d.isbn || undefined;
+    ver();
+    nodo.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!d.tapa) return;
+    try {
+      const r = await fetch(`/tapa/${d.tapa}`);
+      if (!r.ok) return;
+      const g = await guardarPortada(await comoPortada(await r.blob()));
+      if (!g.error && nodo.isConnected && nodo.elements.titulo.value === d.titulo) { portada = g.nombre; pintarPortada(); ver(); }
+    } catch { /* sin tapa: se puede elegir una imagen a mano */ }
+  }
+  return { nodo: buscador ? h('div', {}, buscador.nodo, nodo) : nodo, rellenar, cancelar, cambio: () => JSON.stringify(leer()) !== original, empezar: () => { if (buscador && !l.titulo) buscador.empezar(); else nodo.elements.titulo.focus(); ver(); } };
 }

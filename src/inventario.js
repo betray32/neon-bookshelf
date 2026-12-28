@@ -56,6 +56,11 @@ export function limpiarLibro(l) {
   libro.gusto = ['si', 'no'].includes(l?.gusto) ? l.gusto : '';
   libro.fechaCompra = esFecha(l?.fechaCompra) ? l.fechaCompra : '';
   libro.precio = typeof l?.precio === 'number' && Number.isFinite(l.precio) && l.precio >= 0 ? l.precio : null;
+  // Solo se escriben si existen, para no tocar los libros que no los usan.
+  const temas = Array.isArray(l?.temas) ? [...new Set(l.temas)].filter((x) => /^[a-z]{3,20}$/.test(x)).slice(0, 5) : null, pagina = Math.round(Number(l?.pagina));
+  if (temas) libro.temas = temas;
+  if (pagina > 0 && pagina < 1e4) libro.pagina = pagina;
+  if (/^(97[89]\d{10}|\d{9}[\dX])$/.test(l?.isbn ?? '')) libro.isbn = l.isbn;
   return libro;
 }
 

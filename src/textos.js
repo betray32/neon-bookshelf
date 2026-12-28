@@ -44,8 +44,8 @@ export const TEXTOS = {
     sinCompras: 'Aún no hay compras registradas', sinComprasTexto: 'Agrega la fecha de compra y el precio en la ficha de un libro y aquí verás cuánto gastaste cada año.',
     faltanPrecios: (c) => (c === 1 ? 'Un libro comprado este año no tiene precio y no suma al total.' : `${c} libros comprados este año no tienen precio y no suman al total.`),
     moneda: 'Moneda de los precios', carpeta: 'Carpeta de tus datos', carpetaTexto: 'Elige una carpeta de OneDrive, iCloud o Dropbox para ver los mismos libros en todos tus equipos.', abrirCarpeta: 'Abrir carpeta', cambiarCarpeta: 'Cambiar carpeta', carpetaLista: 'Carpeta de datos actualizada', descargar: 'Exportar a Excel (CSV)',
-    noticias: 'Noticias', clima: 'Clima', juegos: 'Juegos', secciones: 'Secciones', n_sinEnlace: 'No se pudo abrir la noticia.', 
-    
+    descubrir: 'Descubrir', noticias: 'Noticias', clima: 'Clima', juegos: 'Juegos', autores: 'Autores', estar: 'Estar', pagina: 'Voy en la página', secciones: 'Secciones', n_sinEnlace: 'No se pudo abrir la noticia.',
+    d_sinEnlace: 'No se pudo abrir la página.',
     generos: ['Novela', 'Cuentos', 'Poesía', 'Terror', 'Ciencia ficción', 'Fantasía', 'Policial', 'Ensayo', 'Filosofía', 'Historia', 'Biografía', 'Arte', 'Música'],
   },
   en: {
@@ -91,8 +91,8 @@ export const TEXTOS = {
     sinCompras: 'No purchases recorded yet', sinComprasTexto: 'Add a purchase date and price to a book and you will see your yearly spending here.',
     faltanPrecios: (c) => (c === 1 ? 'One book bought this year has no price and is not in the total.' : `${c} books bought this year have no price and are not in the total.`),
     moneda: 'Currency for prices', carpeta: 'Your data folder', carpetaTexto: 'Choose a OneDrive, iCloud or Dropbox folder to see the same books on all your computers.', abrirCarpeta: 'Open folder', cambiarCarpeta: 'Change folder', carpetaLista: 'Data folder updated', descargar: 'Export to Excel (CSV)',
-    noticias: 'News', clima: 'Weather', juegos: 'Games', secciones: 'Sections', n_sinEnlace: 'The story could not be opened.', 
-    
+    descubrir: 'Discover', noticias: 'News', clima: 'Weather', juegos: 'Games', autores: 'Authors', estar: 'Ambient', pagina: 'I’m on page', secciones: 'Sections', n_sinEnlace: 'The story could not be opened.',
+    d_sinEnlace: 'The page could not be opened.',
     generos: ['Novel', 'Short stories', 'Poetry', 'Horror', 'Science fiction', 'Fantasy', 'Crime', 'Essay', 'Philosophy', 'History', 'Biography', 'Art', 'Music'],
   },
 };
@@ -104,6 +104,9 @@ export const t = (clave, ...args) => {
   return typeof v === 'function' ? v(...args) : v;
 };
 export const idiomaActual = () => idioma;
+/** Para textos que viven junto a su pantalla: español e inglés, en ese orden. */
+export const di = (es, en) => (idioma === 'en' ? en : es);
+export const local = () => di('es-CL', 'en-US');
 export function elegirIdioma(i) {
   idioma = IDIOMAS.includes(i) ? i : 'es';
   document.documentElement.lang = idioma;

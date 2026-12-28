@@ -1,3 +1,4 @@
+import { di } from '../textos.js';
 // Piezas dibujadas para esta app. La versión Pro usa los degradados; la Ligera los reemplaza por color plano desde el CSS.
 const NS = 'http://www.w3.org/2000/svg';
 const S = (e, p = {}, ...hs) => { const x = document.createElementNS(NS, e); for (const [k, v] of Object.entries(p)) x.setAttribute(k, v); x.append(...hs); return x; };
@@ -11,8 +12,12 @@ const FORMAS = {
   q: [p(CUERPO), p('M22 24L35 51H65L78 24L62 37L50 16L38 37Z'), collar(53, 18), c(22, 21, 5), c(50, 13, 5.5), c(78, 21, 5), raya('M36 46H64'), ...PIE],
   k: [p(CUERPO), p('M36 51C20 38 34 24 50 33C66 24 80 38 64 51Z'), collar(53, 18), p('M46.5 5H53.5V11H60V18H53.5V32H46.5V18H40V11H46.5Z'), raya('M50 34V48'), ...PIE],
 };
-export const NOMBRES = { k: 'Rey', q: 'Dama', r: 'Torre', b: 'Alfil', n: 'Caballo', p: 'Peón' };
-export const MUEVE = { k: 'una casilla en cualquier dirección. Es la pieza que no puedes perder.', q: 'recto o en diagonal, cuantas casillas quiera. Es la más fuerte.', r: 'recto, cuantas casillas quiera.', b: 'en diagonal, siempre por su color.', n: 'en forma de L, y puede saltar sobre otras.', p: 'una casilla adelante (dos al salir) y come en diagonal.' };
+const PIEZAS = { k: 'Rey', q: 'Dama', r: 'Torre', b: 'Alfil', n: 'Caballo', p: 'Peón' };
+const PASOS = { k: 'una casilla en cualquier dirección. Es la pieza que no puedes perder.', q: 'recto o en diagonal, cuantas casillas quiera. Es la más fuerte.', r: 'recto, cuantas casillas quiera.', b: 'en diagonal, siempre por su color.', n: 'en forma de L, y puede saltar sobre otras.', p: 'una casilla adelante (dos al salir) y come en diagonal.' };
+const NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
+const MOVES = { k: 'one square in any direction. It is the piece you cannot lose.', q: 'straight or diagonally, as far as it wants. It is the strongest.', r: 'in a straight line, as far as it wants.', b: 'diagonally, always on its own color.', n: 'in an L shape, and it can jump over others.', p: 'one square forward, or two on its first move. It captures diagonally.' };
+export const nombrePieza = (p) => di(PIEZAS, NAMES)[p];
+export const comoMueve = (p) => di(PASOS, MOVES)[p];
 
 /** Pieza de ajedrez: `tipo` en minúscula. */
 export function pieza(tipo, blanca, clase = '') {

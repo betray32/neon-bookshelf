@@ -13,10 +13,14 @@
 - **Organize** with previews that fly every book into a new order: by author, category, period or color. Your own order stays saved.
 - **Read** when each book was written, what the author was doing then, and who they were.
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.
-- **Follow** book news from 28 publishers, magazines and blogs in Latin America and Spain, and check the weather. These two panels are in Spanish for now.
-- **Play** Minesweeper, chess, checkers, blackjack, and two games made from your own books. Also in Spanish for now.
+- **Add books by** title, author, ISBN or barcode (camera, photo or USB scanner). Details come from Open Library and you can correct everything.
+- **Discover** what to read next. The app works out your themes and suggests books on your own computer, with no AI and no account, whether you own three books or a thousand.
+- **Meet authors** on a timeline of more than 200 profiles that works offline. Profiles are in Spanish for now.
+- **Leave it on** in Ambient mode: clock, weather, 21 radio stations from Chile plus a search for others, your current page and a calm background.
+- **Follow** book news from 28 publishers, magazines and blogs in Latin America and Spain, and check the weather.
+- **Play** Minesweeper, chess, checkers, blackjack, and two games made from your own books.
 - **Run it on older computers**: it measures the hardware and picks a graphics level.
-- **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer. News and weather go online only when you open them.
+- **Use it in** Spanish or English. No account, no server: the inventory is a file on your computer. News, weather, radio and book search go online only when you use them.
 
 ## Install
 

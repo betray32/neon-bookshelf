@@ -1,8 +1,10 @@
-// Todo lo que sale a internet pasa por aquí: noticias (RSS) y clima. No se envía nada de la biblioteca.
+// Lo que sale a internet pasa por aquí: noticias (RSS), clima, y las búsquedas de libros y radios que la persona escribe.
+// La única otra conexión es la señal de la radio, que suena directo desde la emisora.
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, net } from 'electron';
+import { leerISBN } from '../src/catalogos.js';
 import { FUENTES } from '../src/fuentes.js';
 import { leerFeed } from '../src/rss.js';
 
@@ -70,4 +72,31 @@ export async function clima({ lat, lon }) {
     json(`https://air-quality-api.open-meteo.com/v1/air-quality?${p}&current=pm2_5,pm10,us_aqi`).catch(() => null),
   ]);
   return { ...c, aire: aire?.current ?? null, hora: Date.now() };
+}
+
+/* ---------- Libros: Open Library, catálogo abierto y sin cuenta ---------- */
+const primero = (x) => (Array.isArray(x) ? x[0] : x) ?? '';
+export async function buscarLibros(consulta) {
+  const q = String(consulta).trim().slice(0, 120), isbn = leerISBN(q);
+  if (isbn) {
+    const x = (await json(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`))[`ISBN:${isbn}`];
+    if (!x) return [];
+    return [{ titulo: x.title, autor: (x.authors ?? []).map((a) => a.name).slice(0, 2).join(' y '), editorial: primero(x.publishers)?.name ?? '', anio: String(x.publish_date ?? '').match(/\d{4}/)?.[0] ?? '', isbn, tapa: x.cover?.medium?.match(/\/id\/(\d+)-/)?.[1] ?? '' }];
+  }
+  const campos = 'title,author_name,first_publish_year,cover_i,editions,editions.title,editions.publisher,editions.isbn,editions.cover_i,editions.publish_date';
+  const { docs = [] } = await json(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8&lang=es&fields=${campos}`);
+  return docs.map((d) => { const e = primero(d.editions?.docs) || {}; return { titulo: e.title ?? d.title, autor: (d.author_name ?? []).slice(0, 2).join(' y '), editorial: primero(e.publisher), anio: String(primero(e.publish_date)).match(/\d{4}/)?.[0] ?? '', primera: d.first_publish_year ?? null, isbn: (e.isbn ?? []).map(leerISBN).find((x) => x.length === 13) ?? '', tapa: String(e.cover_i ?? d.cover_i ?? '') }; }).filter((x) => x.titulo);
+}
+export async function tapa(id) {
+  if (!/^\d{1,12}$/.test(id)) return null;
+  const { cuerpo, tipo } = await pedir(`https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`, 4e6);
+  return /^image\/(jpeg|png)/.test(tipo) ? { cuerpo, tipo } : null;
+}
+
+/* ---------- Radios: directorio abierto radio-browser.info ---------- */
+export async function buscarRadios(consulta) {
+  const q = encodeURIComponent(String(consulta).trim().slice(0, 60)), base = 'https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=25';
+  const [deChile, resto] = await Promise.all([json(`${base}&countrycode=CL&name=${q}`), json(`${base}&name=${q}`).catch(() => [])]), vistas = new Set();
+  return [...deChile, ...resto].map((x) => ({ nombre: String(x.name).trim().slice(0, 60), url: x.url_resolved || x.url, hls: x.hls, detalle: [x.countrycode, String(x.tags ?? '').split(',').filter(Boolean).slice(0, 2).join(', ')].filter(Boolean).join(' · ').slice(0, 60) }))
+    .filter((x) => x.nombre && /^https:\/\//.test(x.url) && !x.hls && !vistas.has(x.url) && vistas.add(x.url)).slice(0, 12).map(({ nombre, url, detalle }) => ({ nombre, url, detalle }));
 }

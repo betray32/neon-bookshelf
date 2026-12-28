@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { access, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, session, shell, systemPreferences } from 'electron';
+import { esBusqueda } from '../src/catalogos.js';
 import { esPortada } from '../src/inventario.js';
 import { guardar, leer } from './almacen.js';
-import { buscarLugar, clima, esNoticia, foto, lugarPorConexion, noticias } from './red.js';
+import { buscarLibros, buscarLugar, buscarRadios, clima, esNoticia, foto, lugarPorConexion, noticias, tapa } from './red.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RAIZ, 'dist');
@@ -90,12 +91,16 @@ responder('portada:guardar', async (bytes) => {
   await writeFile(join(carpeta, PORTADAS, nombre), jpg);
   return { nombre };
 });
-// Solo noticias ya leídas, y siempre en el navegador del sistema.
-responder('enlace:abrir', async (url) => { if (!esNoticia(url)) return { error: 'enlace' }; await shell.openExternal(url); return {}; });
+// Solo buscadores conocidos o noticias ya leídas, y siempre en el navegador del sistema.
+responder('enlace:abrir', async (url) => { if (!esNoticia(url) && !esBusqueda(url)) return { error: 'enlace' }; await shell.openExternal(url); return {}; });
 responder('noticias:leer', (forzar) => noticias(forzar === true));
 responder('clima:leer', clima);
 responder('clima:buscar', buscarLugar);
 responder('clima:conexion', lugarPorConexion);
+responder('libros:buscar', buscarLibros);
+responder('radios:buscar', buscarRadios);
+// La cámara solo se pide al tocar «Leer código»; la imagen no sale del computador.
+responder('camara:permitir', async () => ({ si: process.platform !== 'darwin' || await systemPreferences.askForMediaAccess('camera') }));
 responder('carpeta:actual', async () => ({ carpeta }));
 responder('carpeta:abrir', async () => ({ error: await shell.openPath(carpeta) ? 'archivo' : undefined }));
 responder('carpeta:elegir', async () => {
@@ -140,11 +145,16 @@ if (!process.env.BIBLIOTECA_PRUEBA && !app.requestSingleInstanceLock()) {
         if (!esPortada(portada)) return new Response('', { status: 404 });
         return readFile(join(carpeta, PORTADAS, portada)).then((b) => new Response(b, { headers: { 'Content-Type': 'image/jpeg' } }), () => new Response('', { status: 404 }));
       }
-      if (camino.startsWith('/noticia/')) return foto(camino.slice(9)).then((f) => (f ? new Response(f.cuerpo, { headers: { 'Content-Type': f.tipo, 'Cache-Control': 'max-age=86400' } }) : new Response('', { status: 404 })), () => new Response('', { status: 404 }));
+      const remota = [['/noticia/', foto], ['/tapa/', tapa]].find(([p]) => camino.startsWith(p));
+      if (remota) return remota[1](camino.slice(remota[0].length)).then((f) => (f ? new Response(f.cuerpo, { headers: { 'Content-Type': f.tipo, 'Cache-Control': 'max-age=86400' } }) : new Response('', { status: 404 })), () => new Response('', { status: 404 }));
       const archivo = normalize(join(DIST, camino));
       if (!archivo.startsWith(DIST + sep)) return new Response('', { status: 404 });
       return net.fetch(pathToFileURL(archivo).href);
     });
+    // Nada más que lo que la app usa: video para leer códigos, pantalla completa y mantener la pantalla encendida.
+    const permitido = (permiso, origen, tipos) => String(origen).startsWith(ORIGEN) && (permiso === 'media' ? !(tipos ?? []).includes('audio') : ['fullscreen', 'screen-wake-lock'].includes(permiso));
+    session.defaultSession.setPermissionRequestHandler((_, permiso, listo, d) => listo(permitido(permiso, d.requestingUrl, d.mediaTypes)));
+    session.defaultSession.setPermissionCheckHandler((_, permiso, origen, d) => permitido(permiso, origen, [d.mediaType]));
     await prepararDatos();
     abrirVentana();
     app.on('activate', () => { if (!ventana) abrirVentana(); });

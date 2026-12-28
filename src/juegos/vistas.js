@@ -1,23 +1,25 @@
 import { h, segmento } from '../dom.js';
 import * as A from './ajedrez.js';
 import * as D from './damas.js';
-import { MUEVE, NOMBRES, bandera, ficha, mina as dibujarMina, pieza, tintes } from './piezas.js';
+import { bandera, comoMueve, ficha, mina as dibujarMina, nombrePieza, pieza, tintes } from './piezas.js';
 import { CAMPOS, barajar, destapar, esBlackjack, mazo, minar, pagar, puntos, sumar, vecinas } from './reglas.js';
+import { di } from '../textos.js';
 
 const leer = (k, x) => { try { return JSON.parse(localStorage.getItem(`juego-${k}`)) ?? x; } catch { return x; } };
 const anotar = (k, v) => localStorage.setItem(`juego-${k}`, JSON.stringify(v));
-const NIVELES = [['1', 'Fácil'], ['2', 'Medio'], ['3', 'Difícil']];
+const NIVELES = () => [['1', di('Fácil', 'Easy')], ['2', di('Medio', 'Medium')], ['3', di('Difícil', 'Hard')]];
 const lateral = (...hs) => h('aside', { className: 'j-lado' }, hs);
 const rotulo = (x) => h('span', { className: 'j-rotulo', 'aria-hidden': 'true' }, x);
 const flechas = (caja, ancho) => caja.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -ancho, ArrowDown: ancho }[e.key], b = [...caja.children], i = b.indexOf(document.activeElement); if (!d || i < 0) return; e.preventDefault(); if (Math.abs(d) === 1 && Math.floor((i + d) / ancho) !== Math.floor(i / ancho)) return; b[i + d]?.focus(); });
 
 /* ---------- Tableros: ajedrez y damas ---------- */
-const PIEZA = { k: 'rey', q: 'dama', r: 'torre', b: 'alfil', n: 'caballo', p: 'peón' };
-const FINES = { ahogado: 'Tablas: no hay jugadas posibles.', cincuenta: 'Tablas: cincuenta jugadas sin capturas ni peones.', repeticion: 'Tablas: la posición se repitió tres veces.', material: 'Tablas: nadie tiene piezas para dar mate.', tablas: 'Tablas: cuarenta movimientos sin capturas.' };
+const minuscula = (p) => nombrePieza(p).toLowerCase();
+const peonODama = (dama) => (dama ? di('Dama', 'King') : di('Peón', 'Man'));
+const fines = (f) => ({ ahogado: di('Tablas: no hay jugadas posibles.', 'Draw: no legal moves.'), cincuenta: di('Tablas: cincuenta jugadas sin capturas ni peones.', 'Draw: fifty moves without captures or pawn moves.'), repeticion: di('Tablas: la posición se repitió tres veces.', 'Draw: the position repeated three times.'), material: di('Tablas: nadie tiene piezas para dar mate.', 'Draw: nobody has enough pieces to mate.'), tablas: di('Tablas: cuarenta movimientos sin capturas.', 'Draw: forty moves without captures.') })[f];
 
 function tablero(juego) {
   const esAjedrez = juego === 'ajedrez', nuevo = () => (esAjedrez ? A.leerFen(A.INICIO) : D.inicial()), M = esAjedrez ? A : D;
-  const g = leer(juego, null), caja = h('div', { className: `j-tablero ${juego}`, role: 'group', 'aria-label': esAjedrez ? 'Tablero de ajedrez' : 'Tablero de damas' }), estadoTexto = h('p', { className: 'j-estado', role: 'status' }), jugadasLista = h('ol', { className: 'j-jugadas' }), mandos = h('div', { className: 'j-mandos' }), coronar = h('div', { className: 'j-coronar' }), guia = h('div', { className: 'j-guia' }), capturadas = h('div', { className: 'j-capturadas' });
+  const g = leer(juego, null), caja = h('div', { className: `j-tablero ${juego}`, role: 'group', 'aria-label': esAjedrez ? di('Tablero de ajedrez', 'Chessboard') : di('Tablero de damas', 'Checkers board') }), estadoTexto = h('p', { className: 'j-estado', role: 'status' }), jugadasLista = h('ol', { className: 'j-jugadas' }), mandos = h('div', { className: 'j-mandos' }), coronar = h('div', { className: 'j-coronar' }), guia = h('div', { className: 'j-guia' }), capturadas = h('div', { className: 'j-capturadas' });
   let nivel = g?.nivel ?? '1', yoBlancas = g?.yoBlancas ?? true, hist = g?.hist?.length ? g.hist : [{ e: nuevo() }], elegida = null, ruta = [], pensando = false, mente = null, turno = 0, voltear = null;
   const e = () => hist.at(-1).e, claves = () => (esAjedrez ? hist.map((x) => A.clave(x.e)) : []), fin = () => (esAjedrez ? A.final(e(), claves()) : D.final(e())), mio = () => e().blancas === yoBlancas;
   const guardar = () => anotar(juego, { nivel, yoBlancas, hist: fin() ? [] : hist });
@@ -54,7 +56,7 @@ function tablero(juego) {
     if (pensando || !mio() || fin()) return;
     const js = posibles().filter((j) => llega(j) === c);
     if (js.length) {
-      if (esAjedrez && js.length > 1) { coronar.replaceChildren(h('p', {}, '¿En qué se convierte el peón?'), h('div', {}, js.map((j) => h('button', { 'aria-label': PIEZA[j.corona], title: PIEZA[j.corona], onclick: () => jugar(j) }, pieza(j.corona, yoBlancas))))); coronar.querySelector('button').focus(); return; }
+      if (esAjedrez && js.length > 1) { coronar.replaceChildren(h('p', {}, di('¿En qué se convierte el peón?', 'What does the pawn become?')), h('div', {}, js.map((j) => h('button', { 'aria-label': minuscula(j.corona), title: minuscula(j.corona), onclick: () => jugar(j) }, pieza(j.corona, yoBlancas))))); coronar.querySelector('button').focus(); return; }
       if (!esAjedrez) { ruta.push(c); const quedan = posibles(); if (quedan.some((j) => j.ruta.length > ruta.length)) { pintar(); return; } jugar(quedan[0]); return; }
       jugar(js[0]); return;
     }
@@ -74,34 +76,34 @@ function tablero(juego) {
       b.className = [((c >> 3) + c) % 2 ? 'oscura' : 'clara', c === elegida && 'elegida', destinos.has(c) && 'destino', destinos.has(c) && t[c] !== '.' && 'presa', c === jaque && 'jaque', obligadas.has(c) && 'debe', ult && (c === ult.de || c === (ult.a ?? ult.ruta.at(-1))) && 'ultima'].filter(Boolean).join(' ');
       const f8 = c >> 3, k8 = c & 7, borde = yoBlancas ? [k8 === 0, f8 === 7] : [k8 === 7, f8 === 0];
       b.replaceChildren(...[borde[0] && h('i', { className: 'fila' }, String(8 - f8)), borde[1] && h('i', { className: 'columna' }, 'abcdefgh'[k8]), p !== '.' && (esAjedrez ? pieza(p.toLowerCase(), blanca) : ficha(blanca, p === 'B' || p === 'N'))].filter(Boolean));
-      b.title = p === '.' ? '' : esAjedrez ? NOMBRES[p.toLowerCase()] : p === 'B' || p === 'N' ? 'Dama' : 'Peón';
-      const quien = p === '.' ? 'vacía' : esAjedrez ? `${PIEZA[p.toLowerCase()]} ${blanca ? 'blanco' : 'negro'}` : `${p === 'B' || p === 'N' ? 'dama' : 'peón'} ${blanca ? 'blanca' : 'negra'}`;
-      b.setAttribute('aria-label', `${casillaTexto(c)}, ${quien}${destinos.has(c) ? ', puedes ir aquí' : ''}`);
+      b.title = p === '.' ? '' : esAjedrez ? nombrePieza(p.toLowerCase()) : peonODama(p === 'B' || p === 'N');
+      const quien = p === '.' ? di('vacía', 'empty') : `${esAjedrez ? minuscula(p.toLowerCase()) : peonODama(p === 'B' || p === 'N').toLowerCase()}, ${blanca ? di('blancas', 'white') : di('negras', 'black')}`;
+      b.setAttribute('aria-label', `${casillaTexto(c)}, ${quien}${destinos.has(c) ? di(', puedes ir aquí', ', you can move here') : ''}`);
     });
     const ganoYo = !mio();
-    estadoTexto.textContent = f ? (f === 'mate' ? (ganoYo ? '¡Jaque mate! Ganaste.' : 'Jaque mate. Esta vez ganó la app.') : f === 'gana' ? (ganoYo ? '¡Ganaste!' : 'Ganó la app.') : FINES[f]) : pensando ? 'Pensando…' : ruta.length ? 'Sigue comiendo con la misma pieza.' : jaque >= 0 ? 'Estás en jaque.' : obligadas.size ? 'Te toca, y debes comer.' : 'Te toca jugar.';
+    estadoTexto.textContent = f ? (f === 'mate' ? (ganoYo ? di('¡Jaque mate! Ganaste.', 'Checkmate! You won.') : di('Jaque mate. Esta vez ganó la app.', 'Checkmate. The app won this time.')) : f === 'gana' ? (ganoYo ? di('¡Ganaste!', 'You won!') : di('Ganó la app.', 'The app won.')) : fines(f)) : pensando ? di('Pensando…', 'Thinking…') : ruta.length ? di('Sigue comiendo con la misma pieza.', 'Keep capturing with the same piece.') : jaque >= 0 ? di('Estás en jaque.', 'You are in check.') : obligadas.size ? di('Te toca, y debes comer.', 'Your turn, and you must capture.') : di('Te toca jugar.', 'Your turn.');
     const tomada = elegida == null ? null : t[elegida];
-    guia.replaceChildren(...(tomada && tomada !== '.' ? [esAjedrez ? pieza(tomada.toLowerCase(), yoBlancas) : ficha(yoBlancas, tomada === 'B' || tomada === 'N'), h('p', {}, h('b', {}, esAjedrez ? NOMBRES[tomada.toLowerCase()] : tomada === 'B' || tomada === 'N' ? 'Dama' : 'Peón'), ` se mueve ${esAjedrez ? MUEVE[tomada.toLowerCase()] : tomada === 'B' || tomada === 'N' ? 'en diagonal, cuantas casillas quiera, adelante y atrás.' : 'una casilla en diagonal hacia adelante. Si llega al otro lado, se corona.'}`)] : [h('p', {}, 'Toca una pieza tuya para ver cómo se mueve.')]));
+    guia.replaceChildren(...(tomada && tomada !== '.' ? [esAjedrez ? pieza(tomada.toLowerCase(), yoBlancas) : ficha(yoBlancas, tomada === 'B' || tomada === 'N'), h('p', {}, h('b', {}, esAjedrez ? nombrePieza(tomada.toLowerCase()) : peonODama(tomada === 'B' || tomada === 'N')), ` ${di('se mueve', 'moves')} ${esAjedrez ? comoMueve(tomada.toLowerCase()) : tomada === 'B' || tomada === 'N' ? di('en diagonal, cuantas casillas quiera, adelante y atrás.', 'diagonally, as far as it wants, forward and back.') : di('una casilla en diagonal hacia adelante. Si llega al otro lado, se corona.', 'one square diagonally forward. If it reaches the far side, it is crowned.')}`)] : [h('p', {}, di('Toca una pieza tuya para ver cómo se mueve.', 'Tap one of your pieces to see how it moves.'))]));
     const comidas = (blancas) => { const parte = (esAjedrez ? A.leerFen(A.INICIO) : D.inicial()).t, de = (x, q) => x.filter((o) => o === q).length; return (esAjedrez ? 'qrbnp' : 'b').split('').flatMap((q) => { const y = esAjedrez ? (blancas ? q.toUpperCase() : q) : blancas ? 'b' : 'n', hay = de(t, y) + (esAjedrez ? 0 : de(t, y.toUpperCase())); return Array(Math.max(0, de(parte, y) - hay)).fill(q); }); };
-    capturadas.replaceChildren(...[[!yoBlancas, 'Comiste'], [yoBlancas, 'Te comieron']].map(([b, n]) => h('div', {}, h('span', {}, n), h('div', {}, comidas(b).length ? comidas(b).map((q) => (esAjedrez ? pieza(q, b) : ficha(b))) : 'nada todavía'))));
+    capturadas.replaceChildren(...[[!yoBlancas, di('Comiste', 'You took')], [yoBlancas, di('Te comieron', 'You lost')]].map(([b, n]) => h('div', {}, h('span', {}, n), h('div', {}, comidas(b).length ? comidas(b).map((q) => (esAjedrez ? pieza(q, b) : ficha(b))) : di('nada todavía', 'nothing yet')))));
     const textos = hist.slice(1).map((x) => x.texto);
     jugadasLista.replaceChildren(...Array.from({ length: Math.ceil(textos.length / 2) }, (_, i) => h('li', {}, h('span', {}, textos[i * 2]), h('span', {}, textos[i * 2 + 1] ?? '')))); jugadasLista.scrollTop = 1e6;
     const m = leer(`${juego}-marca`, { gana: 0, pierde: 0, tablas: 0 });
-    mandos.replaceChildren(rotulo('Nivel'), segmento('nivel', 'Nivel', NIVELES, nivel, (n) => { nivel = n; guardar(); pintar(); }), rotulo('Juegas con'), segmento('lado', 'Juegas con', [['b', 'Blancas'], ['n', 'Negras']], yoBlancas ? 'b' : 'n', (x) => { if ((x === 'b') === yoBlancas) return; if (hist.length > 2 && !f && voltear !== x) { voltear = x; estadoTexto.textContent = 'Cambiar de color empieza otra partida. Toca de nuevo para confirmar.'; return; } voltear = null; yoBlancas = x === 'b'; empezar(); }),
-      h('div', { className: 'pie' }, h('button', { disabled: hist.length < 2, onclick: deshacer }, 'Deshacer'), h('button', { className: f ? 'primario' : '', onclick: empezar }, 'Partida nueva')), h('p', { className: 'nota' }, `Ganadas ${m.gana}, perdidas ${m.pierde}, tablas ${m.tablas}`));
+    mandos.replaceChildren(rotulo(di('Nivel', 'Level')), segmento('nivel', di('Nivel', 'Level'), NIVELES(), nivel, (n) => { nivel = n; guardar(); pintar(); }), rotulo(di('Juegas con', 'You play')), segmento('lado', di('Juegas con', 'You play'), [['b', di('Blancas', 'White')], ['n', di('Negras', 'Black')]], yoBlancas ? 'b' : 'n', (x) => { if ((x === 'b') === yoBlancas) return; if (hist.length > 2 && !f && voltear !== x) { voltear = x; estadoTexto.textContent = di('Cambiar de color empieza otra partida. Toca de nuevo para confirmar.', 'Switching color starts a new game. Tap again to confirm.'); return; } voltear = null; yoBlancas = x === 'b'; empezar(); }),
+      h('div', { className: 'pie' }, h('button', { disabled: hist.length < 2, onclick: deshacer }, di('Deshacer', 'Undo')), h('button', { className: f ? 'primario' : '', onclick: empezar }, di('Partida nueva', 'New game'))), h('p', { className: 'nota' }, di(`Ganadas ${m.gana}, perdidas ${m.pierde}, tablas ${m.tablas}`, `Won ${m.gana}, lost ${m.pierde}, drawn ${m.tablas}`)));
   }
   pintar(); setTimeout(responder);
-  const reglas = esAjedrez ? 'Toca una pieza y luego su destino. Están todas las reglas: enroque, captura al paso, coronación y tablas.' : 'Comer es obligatorio, y si hay varias opciones debes comer la mayor cantidad. La dama se mueve a cualquier distancia. Los peones comen solo hacia adelante.';
-  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estadoTexto, coronar, guia, capturadas, mandos, h('p', { className: 'nota' }, reglas), h('h4', {}, 'Jugadas'), jugadasLista)), limpiar: () => { turno++; mente?.terminate(); } };
+  const reglas = esAjedrez ? di('Toca una pieza y luego su destino. Están todas las reglas: enroque, captura al paso, coronación y tablas.', 'Tap a piece, then where it goes. All the rules are here: castling, en passant, promotion and draws.') : di('Comer es obligatorio, y si hay varias opciones debes comer la mayor cantidad. La dama se mueve a cualquier distancia. Los peones comen solo hacia adelante.', 'Capturing is mandatory, and you must take the most pieces you can. Kings move any distance. Men only capture forward.');
+  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estadoTexto, coronar, guia, capturadas, mandos, h('p', { className: 'nota' }, reglas), h('h4', {}, di('Jugadas', 'Moves')), jugadasLista)), limpiar: () => { turno++; mente?.terminate(); } };
 }
 
 /* ---------- Buscaminas ---------- */
 function buscaminas() {
   let nivel = leer('minas-nivel', 'facil'), campo, abiertas, banderas, fin, inicio, reloj, modo = 'abrir';
-  const caja = h('div', { className: 'j-minas', role: 'group', 'aria-label': 'Campo minado' }), estado = h('p', { className: 'j-estado', role: 'status' }), datos = h('div', { className: 'j-datos' }), mandos = h('div', { className: 'j-mandos' });
-  const NOMBRES = { facil: 'Fácil', medio: 'Medio', dificil: 'Difícil' };
+  const caja = h('div', { className: 'j-minas', role: 'group', 'aria-label': di('Campo minado', 'Minefield') }), estado = h('p', { className: 'j-estado', role: 'status' }), datos = h('div', { className: 'j-datos' }), mandos = h('div', { className: 'j-mandos' });
+  const TAMANOS = { facil: di('Fácil', 'Easy'), medio: di('Medio', 'Medium'), dificil: di('Difícil', 'Hard') };
   const segundos = () => (inicio ? Math.floor(((fin?.hora ?? Date.now()) - inicio) / 1000) : 0);
-  function cifras() { const [, , m] = CAMPOS[nivel], mejor = leer(`minas-${nivel}`, null); datos.replaceChildren(...[['Minas', m - banderas.size], ['Tiempo', `${segundos()} s`], ['Tu récord', mejor ? `${mejor} s` : 'sin marca']].map(([a, b]) => h('div', {}, h('span', {}, a), h('strong', {}, String(b))))); }
+  function cifras() { const [, , m] = CAMPOS[nivel], mejor = leer(`minas-${nivel}`, null); datos.replaceChildren(...[[di('Minas', 'Mines'), m - banderas.size], [di('Tiempo', 'Time'), `${segundos()} s`], [di('Tu récord', 'Your record'), mejor ? `${mejor} s` : di('sin marca', 'none yet')]].map(([a, b]) => h('div', {}, h('span', {}, a), h('strong', {}, String(b))))); }
   function empezar() {
     clearInterval(reloj); campo = null; abiertas = new Set(); banderas = new Set(); fin = null; inicio = 0;
     const [an, al] = CAMPOS[nivel];
@@ -134,23 +136,23 @@ function buscaminas() {
       if (b.dataset.dibujo !== dibujo) { b.dataset.dibujo = dibujo; b.replaceChildren(...(dibujo === 'mina' ? [dibujarMina()] : dibujo ? [bandera()] : [])); }
       const texto = dibujo ? '' : ab && campo[i] > 0 ? String(campo[i]) : '';
       if (!dibujo && b.textContent !== texto) b.textContent = texto;
-      b.setAttribute('aria-label', `Fila ${Math.floor(i / an) + 1}, columna ${i % an + 1}: ${ver ? 'mina' : banderas.has(i) ? 'marcada' : ab ? (campo[i] || 'vacía') : 'tapada'}`);
+      b.setAttribute('aria-label', `${di('Fila', 'Row')} ${Math.floor(i / an) + 1}, ${di('columna', 'column')} ${i % an + 1}: ${ver ? di('mina', 'mine') : banderas.has(i) ? di('marcada', 'flagged') : ab ? (campo[i] || di('vacía', 'empty')) : di('tapada', 'covered')}`);
     });
     cifras();
-    estado.textContent = fin ? (fin.gano ? (fin.record ? '¡Campo limpio, y es tu récord!' : '¡Campo limpio!') : 'Había una mina. ¿Otra?') : campo ? 'Vas bien.' : 'Toca cualquier casilla: la primera nunca explota.';
-    mandos.replaceChildren(rotulo('Tamaño'), segmento('minas', 'Tamaño', Object.keys(CAMPOS).map((k) => [k, NOMBRES[k]]), nivel, (k) => { nivel = k; anotar('minas-nivel', k); empezar(); }), rotulo('Al tocar'), segmento('modo', 'Al tocar', [['abrir', 'Destapar'], ['marcar', 'Poner bandera']], modo, (k) => { modo = k; pintar(); }), h('button', { className: fin ? 'primario' : '', onclick: empezar }, 'Juego nuevo'));
+    estado.textContent = fin ? (fin.gano ? (fin.record ? di('¡Campo limpio, y es tu récord!', 'All clear, and it is your record!') : di('¡Campo limpio!', 'All clear!')) : di('Había una mina. ¿Otra?', 'That was a mine. Again?')) : campo ? di('Vas bien.', 'So far so good.') : di('Toca cualquier casilla: la primera nunca explota.', 'Tap any square: the first one never explodes.');
+    mandos.replaceChildren(rotulo(di('Tamaño', 'Size')), segmento('minas', di('Tamaño', 'Size'), Object.keys(CAMPOS).map((k) => [k, TAMANOS[k]]), nivel, (k) => { nivel = k; anotar('minas-nivel', k); empezar(); }), rotulo(di('Al tocar', 'On tap')), segmento('modo', di('Al tocar', 'On tap'), [['abrir', di('Destapar', 'Uncover')], ['marcar', di('Poner bandera', 'Flag')]], modo, (k) => { modo = k; pintar(); }), h('button', { className: fin ? 'primario' : '', onclick: empezar }, di('Juego nuevo', 'New game')));
   }
   caja.addEventListener('keydown', (e) => { const an = CAMPOS[nivel][0], d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -an, ArrowDown: an }[e.key], i = [...caja.children].indexOf(document.activeElement); if (!d || i < 0) return; e.preventDefault(); if (Math.abs(d) === 1 && Math.floor((i + d) / an) !== Math.floor(i / an)) return; caja.children[i + d]?.focus(); });
   empezar();
-  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estado, datos, mandos, h('p', { className: 'nota' }, 'El número dice cuántas minas hay alrededor. Clic derecho o la tecla B ponen una bandera. Si ya marcaste todas las de un número, tócalo para abrir el resto.'))), limpiar: () => clearInterval(reloj) };
+  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estado, datos, mandos, h('p', { className: 'nota' }, di('El número dice cuántas minas hay alrededor. Clic derecho o la tecla B ponen una bandera. Si ya marcaste todas las de un número, tócalo para abrir el resto.', 'The number tells how many mines are around it. Right click or the B key plants a flag. Once all the mines of a number are flagged, tap it to open the rest.')))), limpiar: () => clearInterval(reloj) };
 }
 
 /* ---------- Blackjack ---------- */
 function blackjack() {
   let fichas = leer('fichas', 500), apuesta = Math.min(leer('apuesta', 20), fichas), cartas = mazo(), manos = [], casa = [], cual = 0, fase = 'apuesta', aviso = '', espera;
   const mesa = h('div', { className: 'j-paño' }), estado = h('p', { className: 'j-estado', role: 'status' }), mandos = h('div', { className: 'j-mandos' }), sacar = () => { if (cartas.length < 60) cartas = mazo(); return cartas.pop(); };
-  const naipe = (c, tapada) => h('div', { className: `j-carta${tapada ? ' tapada' : ''}${'♥♦'.includes(c.p) ? ' roja' : ''}`, 'data-v': c.v, role: 'img', 'aria-label': tapada ? 'carta tapada' : `${c.v} de ${{ '♠': 'picas', '♥': 'corazones', '♦': 'diamantes', '♣': 'tréboles' }[c.p]}` }, tapada ? '' : [h('b', {}, c.v, h('small', {}, `${c.p}\uFE0E`)), h('div', { className: `j-centro c${c.v}` }, 'JQK'.includes(c.v) ? pieza({ J: 'n', Q: 'q', K: 'k' }[c.v], false, 'noble') : Array.from({ length: c.v === 'A' ? 1 : Number(c.v) }, () => h('span', {}, `${c.p}\uFE0E`))), h('b', { className: 'vuelta' }, c.v, h('small', {}, `${c.p}\uFE0E`))]);
-  const total = (cs) => { const s = sumar(cs); return `${s.total}${s.blanda && s.total < 21 ? ' (con as)' : ''}`; };
+  const naipe = (c, tapada) => h('div', { className: `j-carta${tapada ? ' tapada' : ''}${'♥♦'.includes(c.p) ? ' roja' : ''}`, 'data-v': c.v, role: 'img', 'aria-label': tapada ? di('carta tapada', 'face-down card') : `${c.v} ${di('de', 'of')} ${{ '♠': di('picas', 'spades'), '♥': di('corazones', 'hearts'), '♦': di('diamantes', 'diamonds'), '♣': di('tréboles', 'clubs') }[c.p]}` }, tapada ? '' : [h('b', {}, c.v, h('small', {}, `${c.p}\uFE0E`)), h('div', { className: `j-centro c${c.v}` }, 'JQK'.includes(c.v) ? pieza({ J: 'n', Q: 'q', K: 'k' }[c.v], false, 'noble') : Array.from({ length: c.v === 'A' ? 1 : Number(c.v) }, () => h('span', {}, `${c.p}\uFE0E`))), h('b', { className: 'vuelta' }, c.v, h('small', {}, `${c.p}\uFE0E`))]);
+  const total = (cs) => { const s = sumar(cs); return `${s.total}${s.blanda && s.total < 21 ? di(' (con as)', ' (with ace)') : ''}`; };
   function repartir() { if (apuesta > fichas || !apuesta) return; fichas -= apuesta; anotar('apuesta', apuesta); manos = [{ cartas: [sacar(), sacar()], apuesta }]; casa = [sacar(), sacar()]; cual = 0; fase = 'juego'; anotar('fichas', fichas + apuesta); if (esBlackjack(manos[0].cartas) || esBlackjack(casa)) cerrar(); else pintar(); }
   function pedir() { const m = manos[cual]; m.cartas.push(sacar()); if (sumar(m.cartas).total >= 21) seguir(); else pintar(); }
   function doblar() { const m = manos[cual]; fichas -= m.apuesta; m.apuesta *= 2; m.cartas.push(sacar()); seguir(); }
@@ -162,23 +164,23 @@ function blackjack() {
     const paso = () => { if (vivas && sumar(casa).total < 17) { casa.push(sacar()); pintar(); espera = setTimeout(paso, 550); } else {
       const puesto = manos.reduce((s, m) => s + m.apuesta, 0), vuelve = manos.reduce((s, m) => s + pagar(m, casa), 0), saldo = vuelve - puesto;
       fichas += vuelve; anotar('fichas', fichas); fase = 'fin';
-      aviso = saldo > 0 ? `${manos.some((m) => esBlackjack(m.cartas) && !m.separada) ? '¡Blackjack! ' : ''}Ganaste ${saldo} fichas.` : saldo < 0 ? `Perdiste ${-saldo} fichas.` : 'Empate: recuperas tu apuesta.'; pintar(); } };
+      aviso = saldo > 0 ? `${manos.some((m) => esBlackjack(m.cartas) && !m.separada) ? '¡Blackjack! ' : ''}${di(`Ganaste ${saldo} fichas.`, `You won ${saldo} chips.`)}` : saldo < 0 ? di(`Perdiste ${-saldo} fichas.`, `You lost ${-saldo} chips.`) : di('Empate: recuperas tu apuesta.', 'Push: you get your bet back.'); pintar(); } };
     espera = setTimeout(paso, 550);
   }
   function pintar() {
     const tapada = fase === 'juego', m = manos[cual];
-    mesa.replaceChildren(h('div', { className: 'j-mano' }, h('p', {}, 'La casa', casa.length ? h('b', {}, tapada ? String(puntos(casa[0])) : total(casa)) : ''), h('div', { className: 'j-cartas' }, casa.map((c, i) => naipe(c, tapada && i === 1)))),
-      h('div', { className: 'j-tuyas' }, (manos.length ? manos : [{ cartas: [], apuesta: 0 }]).map((x, i) => h('div', { className: `j-mano${fase === 'juego' && i === cual && manos.length > 1 ? ' activa' : ''}` }, h('div', { className: 'j-cartas' }, x.cartas.map((c) => naipe(c))), h('p', {}, manos.length > 1 ? `Mano ${i + 1}` : 'Tú', x.cartas.length ? h('b', {}, total(x.cartas)) : '', x.apuesta ? h('span', {}, `apuesta ${x.apuesta}`) : '')))));
-    estado.textContent = fase === 'fin' ? aviso : fase === 'casa' ? 'Juega la casa…' : fase === 'juego' ? '¿Pides otra carta?' : 'Haz tu apuesta.';
+    mesa.replaceChildren(h('div', { className: 'j-mano' }, h('p', {}, di('La casa', 'Dealer'), casa.length ? h('b', {}, tapada ? String(puntos(casa[0])) : total(casa)) : ''), h('div', { className: 'j-cartas' }, casa.map((c, i) => naipe(c, tapada && i === 1)))),
+      h('div', { className: 'j-tuyas' }, (manos.length ? manos : [{ cartas: [], apuesta: 0 }]).map((x, i) => h('div', { className: `j-mano${fase === 'juego' && i === cual && manos.length > 1 ? ' activa' : ''}` }, h('div', { className: 'j-cartas' }, x.cartas.map((c) => naipe(c))), h('p', {}, manos.length > 1 ? di(`Mano ${i + 1}`, `Hand ${i + 1}`) : di('Tú', 'You'), x.cartas.length ? h('b', {}, total(x.cartas)) : '', x.apuesta ? h('span', {}, di(`apuesta ${x.apuesta}`, `bet ${x.apuesta}`)) : '')))));
+    estado.textContent = fase === 'fin' ? aviso : fase === 'casa' ? di('Juega la casa…', 'Dealer’s turn…') : fase === 'juego' ? di('¿Pides otra carta?', 'Another card?') : di('Haz tu apuesta.', 'Place your bet.');
     const libre = fase === 'apuesta' || fase === 'fin';
     if (libre) apuesta = Math.min(apuesta, fichas);
-    mandos.replaceChildren(h('div', { className: 'j-datos' }, h('div', {}, h('span', {}, 'Tus fichas'), h('strong', {}, String(fichas))), h('div', {}, h('span', {}, 'Apuesta'), h('strong', {}, String(apuesta)))),
-      ...(libre ? (fichas < 5 ? [h('button', { className: 'primario', onclick: () => { fichas = 500; apuesta = 20; anotar('fichas', fichas); fase = 'apuesta'; manos = []; casa = []; pintar(); } }, 'Recibir 500 fichas nuevas')]
-        : [h('div', { className: 'j-fichas' }, [5, 20, 50, 100].map((x) => h('button', { disabled: apuesta + x > fichas, 'aria-label': `Sumar ${x} a la apuesta`, onclick: () => { apuesta += x; pintar(); } }, `+${x}`)), h('button', { onclick: () => { apuesta = 5; pintar(); } }, 'Mínimo')), h('button', { className: 'primario', disabled: !apuesta, onclick: repartir }, 'Repartir')])
-        : [h('div', { className: 'j-fichas' }, h('button', { className: 'primario', disabled: fase !== 'juego', onclick: pedir }, 'Pedir'), h('button', { disabled: fase !== 'juego', onclick: seguir }, 'Plantarse'), h('button', { disabled: fase !== 'juego' || m.cartas.length !== 2 || fichas < m.apuesta, onclick: doblar }, 'Doblar'), h('button', { disabled: fase !== 'juego' || manos.length > 1 || m.cartas.length !== 2 || puntos(m.cartas[0]) !== puntos(m.cartas[1]) || fichas < m.apuesta, onclick: separar }, 'Separar'))]));
+    mandos.replaceChildren(h('div', { className: 'j-datos' }, h('div', {}, h('span', {}, di('Tus fichas', 'Your chips')), h('strong', {}, String(fichas))), h('div', {}, h('span', {}, di('Apuesta', 'Bet')), h('strong', {}, String(apuesta)))),
+      ...(libre ? (fichas < 5 ? [h('button', { className: 'primario', onclick: () => { fichas = 500; apuesta = 20; anotar('fichas', fichas); fase = 'apuesta'; manos = []; casa = []; pintar(); } }, di('Recibir 500 fichas nuevas', 'Get 500 new chips'))]
+        : [h('div', { className: 'j-fichas' }, [5, 20, 50, 100].map((x) => h('button', { disabled: apuesta + x > fichas, 'aria-label': di(`Sumar ${x} a la apuesta`, `Add ${x} to the bet`), onclick: () => { apuesta += x; pintar(); } }, `+${x}`)), h('button', { onclick: () => { apuesta = 5; pintar(); } }, di('Mínimo', 'Minimum'))), h('button', { className: 'primario', disabled: !apuesta, onclick: repartir }, di('Repartir', 'Deal'))])
+        : [h('div', { className: 'j-fichas' }, h('button', { className: 'primario', disabled: fase !== 'juego', onclick: pedir }, di('Pedir', 'Hit')), h('button', { disabled: fase !== 'juego', onclick: seguir }, di('Plantarse', 'Stand')), h('button', { disabled: fase !== 'juego' || m.cartas.length !== 2 || fichas < m.apuesta, onclick: doblar }, di('Doblar', 'Double')), h('button', { disabled: fase !== 'juego' || manos.length > 1 || m.cartas.length !== 2 || puntos(m.cartas[0]) !== puntos(m.cartas[1]) || fichas < m.apuesta, onclick: separar }, di('Separar', 'Split')))]));
   }
   pintar();
-  return { el: h('div', { className: 'j-mesa' }, mesa, lateral(estado, mandos, h('p', { className: 'nota' }, 'Fichas de mentira, sin dinero real. Gana quien se acerca más a 21 sin pasarse. La casa se planta en 17 y el blackjack paga 3 a 2.'))), limpiar: () => { clearTimeout(espera); if (fase === 'casa') anotar('fichas', fichas + manos.reduce((s, x) => s + pagar(x, casa), 0)); } };
+  return { el: h('div', { className: 'j-mesa' }, mesa, lateral(estado, mandos, h('p', { className: 'nota' }, di('Fichas de mentira, sin dinero real. Gana quien se acerca más a 21 sin pasarse. La casa se planta en 17 y el blackjack paga 3 a 2.', 'Play chips, no real money. Closest to 21 without going over wins. The dealer stands on 17 and blackjack pays 3 to 2.')))), limpiar: () => { clearTimeout(espera); if (fase === 'casa') anotar('fichas', fichas + manos.reduce((s, x) => s + pagar(x, casa), 0)); } };
 }
 
 /* ---------- Memoria con las portadas ---------- */
@@ -196,11 +198,11 @@ function memoria({ libros }) {
   }
   function pintar() {
     const listo = halladas.size === cartas.length / 2, mejor = leer(`memoria-${pares}`, null);
-    [...caja.children].forEach((b, i) => { const ver = vistas.includes(i) || halladas.has(cartas[i].id); b.className = `${ver ? 'vista' : ''}${halladas.has(cartas[i].id) ? ' hallada' : ''}`; b.setAttribute('aria-label', ver ? cartas[i].titulo : `Carta ${i + 1}`); });
-    estado.textContent = listo ? `¡Listo! ${intentos} intentos.` : intentos ? `${halladas.size} de ${cartas.length / 2} parejas, ${intentos} intentos.` : 'Encuentra las parejas entre tus portadas.';
-    mandos.replaceChildren(rotulo('Parejas'), segmento('pares', 'Parejas', [['8', '8'], ['12', '12'], ['16', '16']], pares, (x) => { pares = x; anotar('memoria-pares', x); empezar(); }), h('button', { className: listo ? 'primario' : '', onclick: empezar }, 'Juego nuevo'), h('p', { className: 'nota' }, mejor ? `Tu mejor marca con ${pares} parejas: ${mejor} intentos.` : 'Todavía no tienes marca con esta cantidad.'));
+    [...caja.children].forEach((b, i) => { const ver = vistas.includes(i) || halladas.has(cartas[i].id); b.className = `${ver ? 'vista' : ''}${halladas.has(cartas[i].id) ? ' hallada' : ''}`; b.setAttribute('aria-label', ver ? cartas[i].titulo : di(`Carta ${i + 1}`, `Card ${i + 1}`)); });
+    estado.textContent = listo ? di(`¡Listo! ${intentos} intentos.`, `Done! ${intentos} tries.`) : intentos ? di(`${halladas.size} de ${cartas.length / 2} parejas, ${intentos} intentos.`, `${halladas.size} of ${cartas.length / 2} pairs, ${intentos} tries.`) : di('Encuentra las parejas entre tus portadas.', 'Find the pairs among your covers.');
+    mandos.replaceChildren(rotulo(di('Parejas', 'Pairs')), segmento('pares', di('Parejas', 'Pairs'), [['8', '8'], ['12', '12'], ['16', '16']], pares, (x) => { pares = x; anotar('memoria-pares', x); empezar(); }), h('button', { className: listo ? 'primario' : '', onclick: empezar }, di('Juego nuevo', 'New game')), h('p', { className: 'nota' }, mejor ? di(`Tu mejor marca con ${pares} parejas: ${mejor} intentos.`, `Your best with ${pares} pairs: ${mejor} tries.`) : di('Todavía no tienes marca con esta cantidad.', 'No record with this many pairs yet.')));
   }
-  if (conTapa.length < 16) return { el: h('p', { className: 'n-espera' }, 'Necesitas al menos 16 libros con portada para jugar.') };
+  if (conTapa.length < 16) return { el: h('p', { className: 'n-espera' }, di('Necesitas al menos 16 libros con portada para jugar.', 'You need at least 16 books with covers to play.')) };
   empezar();
   return { el: h('div', { className: 'j-mesa' }, caja, lateral(estado, mandos)), limpiar: () => clearTimeout(espera) };
 }
@@ -214,24 +216,24 @@ function adivina({ libros }) {
   function otra() { if (!cola.length) cola = barajar(unicos); actual = cola.pop(); elegida = null; opciones = barajar([actual, ...barajar(unicos.filter((l) => l !== actual && l.autor !== actual.autor)).slice(0, 3)]); pintar(); }
   function elegir(l) { if (elegida) return; elegida = l; van++; if (l === actual) { bien++; racha++; if (racha > leer('racha', 0)) anotar('racha', racha); } else racha = 0; pintar(); caja.querySelector('.primario').focus(); }
   function pintar() {
-    caja.replaceChildren(h('blockquote', {}, elegida ? actual.descripcion : ocultar(actual.descripcion, actual).split('█████').flatMap((x, i) => (i ? [h('i', { className: 'tapado', role: 'img', 'aria-label': 'tapado' }), x] : [x]))), h('div', { className: 'j-opciones' }, opciones.map((l) => h('button', { className: elegida ? (l === actual ? 'buena' : l === elegida ? 'mala' : 'otra') : '', onclick: () => elegir(l) }, h('img', { src: `/portadas/${l.portada}`, alt: '' }), h('b', {}, l.titulo), h('small', {}, l.autor)))), elegida ? h('button', { className: 'primario', onclick: otra }, 'Otro libro') : '');
-    estado.textContent = !elegida ? '¿De qué libro hablo?' : elegida === actual ? '¡Ese es!' : `Era ${actual.titulo}.`;
-    datos.replaceChildren(...[['Aciertos', `${bien} de ${van}`], ['Racha', racha], ['Mejor racha', leer('racha', 0)]].map(([a, b]) => h('div', {}, h('span', {}, a), h('strong', {}, String(b)))));
+    caja.replaceChildren(h('blockquote', {}, elegida ? actual.descripcion : ocultar(actual.descripcion, actual).split('█████').flatMap((x, i) => (i ? [h('i', { className: 'tapado', role: 'img', 'aria-label': di('tapado', 'hidden') }), x] : [x]))), h('div', { className: 'j-opciones' }, opciones.map((l) => h('button', { className: elegida ? (l === actual ? 'buena' : l === elegida ? 'mala' : 'otra') : '', onclick: () => elegir(l) }, h('img', { src: `/portadas/${l.portada}`, alt: '' }), h('b', {}, l.titulo), h('small', {}, l.autor)))), elegida ? h('button', { className: 'primario', onclick: otra }, di('Otro libro', 'Another book')) : '');
+    estado.textContent = !elegida ? di('¿De qué libro hablo?', 'Which book is it?') : elegida === actual ? di('¡Ese es!', 'That’s the one!') : di(`Era ${actual.titulo}.`, `It was ${actual.titulo}.`);
+    datos.replaceChildren(...[[di('Aciertos', 'Correct'), di(`${bien} de ${van}`, `${bien} of ${van}`)], [di('Racha', 'Streak'), racha], [di('Mejor racha', 'Best streak'), leer('racha', 0)]].map(([a, b]) => h('div', {}, h('span', {}, a), h('strong', {}, String(b)))));
   }
-  if (unicos.length < 8) return { el: h('p', { className: 'n-espera' }, 'Necesitas más libros con descripción y portada para jugar.') };
+  if (unicos.length < 8) return { el: h('p', { className: 'n-espera' }, di('Necesitas más libros con descripción y portada para jugar.', 'You need more books with a description and a cover to play.')) };
   otra();
-  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estado, datos, h('p', { className: 'nota' }, 'Las pistas salen de las fichas de tu biblioteca, con el título y el autor tapados.'))) };
+  return { el: h('div', { className: 'j-mesa' }, caja, lateral(estado, datos, h('p', { className: 'nota' }, di('Las pistas salen de las fichas de tu biblioteca, con el título y el autor tapados.', 'Clues come from your library’s book pages, with title and author hidden.')))) };
 }
 
-const JUEGOS = { minas: ['Buscaminas', buscaminas], ajedrez: ['Ajedrez', () => tablero('ajedrez')], damas: ['Damas', () => tablero('damas')], blackjack: ['Blackjack', blackjack], memoria: ['Memoria', memoria], adivina: ['¿De qué libro hablo?', adivina] };
+const JUEGOS = { minas: [['Buscaminas', 'Minesweeper'], buscaminas], ajedrez: [['Ajedrez', 'Chess'], () => tablero('ajedrez')], damas: [['Damas', 'Checkers'], () => tablero('damas')], blackjack: [['Blackjack', 'Blackjack'], blackjack], memoria: [['Memoria', 'Memory'], memoria], adivina: [['¿De qué libro hablo?', 'Which book is it?'], adivina] };
 export function panelJuegos({ libros }) {
   const zona = h('div', { className: 'j-zona' }), barra = h('div', { className: 'd-pestanas' });
   let limpiar;
   // Automático sigue el nivel de gráficos que la app detectó para este equipo.
   const aspecto = () => localStorage.getItem('juegos-aspecto') ?? 'auto', esPro = () => (aspecto() === 'auto' ? !document.body.classList.contains('fluida') : aspecto() === 'pro');
-  const vestir = () => { zona.className = `j-zona ${esPro() ? 'pro' : 'ligera'}`; pie.replaceChildren(h('span', { className: 'j-rotulo' }, 'Aspecto'), segmento('aspecto', 'Aspecto', [['auto', `Automático (${document.body.classList.contains('fluida') ? 'Ligera' : 'Pro'})`], ['pro', 'Pro'], ['ligera', 'Ligera']], aspecto(), (x) => { localStorage.setItem('juegos-aspecto', x); vestir(); pie.querySelector('[aria-pressed=true]').focus(); })); };
+  const vestir = () => { zona.className = `j-zona ${esPro() ? 'pro' : 'ligera'}`; pie.replaceChildren(h('span', { className: 'j-rotulo' }, di('Aspecto', 'Look')), segmento('aspecto', di('Aspecto', 'Look'), [['auto', `${di('Automático', 'Automatic')} (${document.body.classList.contains('fluida') ? di('Ligera', 'Light') : 'Pro'})`], ['pro', 'Pro'], ['ligera', di('Ligera', 'Light')]], aspecto(), (x) => { localStorage.setItem('juegos-aspecto', x); vestir(); pie.querySelector('[aria-pressed=true]').focus(); })); };
   const pie = h('div', { className: 'j-aspecto' });
-  const ir = (k) => { limpiar?.(); localStorage.setItem('juego', k); const enBarra = barra.contains(document.activeElement), r = JUEGOS[k][1]({ libros }); limpiar = r.limpiar; barra.replaceChildren(segmento('juegos', 'Juegos', Object.entries(JUEGOS).map(([id, [n]]) => [id, n]), k, ir)); zona.replaceChildren(r.el); if (enBarra) barra.querySelector('[aria-pressed=true]').focus(); };
+  const ir = (k) => { limpiar?.(); localStorage.setItem('juego', k); const enBarra = barra.contains(document.activeElement), r = JUEGOS[k][1]({ libros }); limpiar = r.limpiar; barra.replaceChildren(segmento('juegos', di('Juegos', 'Games'), Object.entries(JUEGOS).map(([id, [n]]) => [id, di(...n)]), k, ir)); zona.replaceChildren(r.el); if (enBarra) barra.querySelector('[aria-pressed=true]').focus(); };
   ir(JUEGOS[localStorage.getItem('juego')] ? localStorage.getItem('juego') : 'minas');
   vestir();
   return { el: h('div', { className: 'd' }, tintes(), barra, zona, pie), limpiar: () => limpiar?.() };

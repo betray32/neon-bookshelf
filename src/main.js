@@ -7,8 +7,11 @@ import { AGRUPACIONES, agrupar, buscar, cambiarRepisa, moverLibro, porAutor, sem
 import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
 import { panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
-import { abrirAjustes, abrirClima, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
-import { elegirIdioma, idiomaActual, idiomaInicial, t } from './textos.js';
+import { buscadorDeLibros, completar } from './buscador.js';
+import { abrirEstar } from './estar.js';
+import { radio } from './radio.js';
+import { abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
+import { di, elegirIdioma, idiomaActual, idiomaInicial, t } from './textos.js';
 
 const api = window.biblioteca;
 const app = document.getElementById('app');
@@ -158,12 +161,20 @@ function pintarBarra() {
       h('button', { className: 'texto', onclick: ajustes }, t('ajustes')),
       h('button', { className: 'primario', onclick: () => agregar() }, t('agregar'))));
   muelle.setAttribute('aria-label', t('secciones'));
-  muelle.replaceChildren(...['noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, t(s))));
-  controles.replaceChildren(
+  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, t(s))));
+  controles.replaceChildren(sonando,
     h('button', { onclick: () => escena?.inicio() }, t('inicio')),
     h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, '−'),
     h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, '+'));
 }
+
+// Si la radio sigue al salir de Estar, se puede pausar desde aquí.
+const sonando = h('button', { className: 'sonando', hidden: true, onclick: () => radio.pausar() });
+radio.addEventListener('cambio', () => {
+  sonando.hidden = !radio.encendida;
+  sonando.replaceChildren('❚❚ ', h('span', {}, radio.actual.nombre));
+  sonando.title = di(`Pausar ${radio.actual.nombre}`, `Pause ${radio.actual.nombre}`); sonando.setAttribute('aria-label', sonando.title);
+});
 
 function cambiarVista(vista) {
   if (vista === 'organizar') { organizar(); return; }
@@ -178,9 +189,17 @@ function cambiarVista(vista) {
   setTimeout(() => ayuda.classList.add('vista'), 7000);
 }
 
+/** Cambia algo de un libro desde una sección. Devuelve los libros al día, o null si no se pudo. */
+async function cambiarLibro(id, parche) {
+  const error = await guardar((ls) => ls.map((x) => (x.id === id ? { ...x, ...parche } : x)));
+  if (error) avisar(t(error));
+  return error ? null : estado.libros;
+}
 /** Mientras una sección está abierta, la estantería 3D descansa. */
-function seccion(s) {
-  ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos })[s]({ api, avisar, libros: estado.libros, abrir, alCerrar: () => escena?.pausar(false) });
+function seccion(s, inicial) {
+  const abrirAutor = (a) => seccion('autores', a);
+  if (s === 'estar') { abrirEstar({ api, avisar, escena, obtener: () => estado.libros, cambiar: cambiarLibro, abrirLibro: abrir, abrirAutor, abrirClima: () => seccion('clima'), alCerrar: () => muelle.querySelector('[data-foco=estar]')?.focus() }); return; }
+  ({ noticias: abrirNoticias, clima: abrirClima, juegos: abrirJuegos, autores: abrirAutores, descubrir: abrirDescubrir })[s]({ seccion: s, inicial, api, avisar, libros: estado.libros, abrir, cambiar: cambiarLibro, abrirAutor, agregar, alCerrar: () => escena?.pausar(false) });
   escena?.pausar(true);
 }
 function ajustes() {
@@ -345,8 +364,9 @@ function dejarEdicion() {
 function editar(l, esNuevo = false) {
   estado.editando = true;
   let espera;
+  const buscador = esNuevo && buscadorDeLibros({ api, avisar, libros: estado.libros, elegir: (d) => edicion?.rellenar(d) });
   edicion = formulario(l, {
-    esNuevo, libros: estado.libros, guardarPortada: api.guardarPortada,
+    buscador, esNuevo, libros: estado.libros, guardarPortada: api.guardarPortada,
     previsualizar: (borrador) => {
       clearTimeout(espera);
       espera = setTimeout(() => {
@@ -387,10 +407,10 @@ function editar(l, esNuevo = false) {
   if (esNuevo) edicion.empezar();
 }
 
-function agregar() {
+function agregar(datos = {}) {
   if (estado.editando && !dejarEdicion()) return;
   estado.abierto = null;
-  editar({ id: crypto.randomUUID(), titulo: '' }, true);
+  editar({ id: crypto.randomUUID(), titulo: '', ...datos, ...(datos.titulo ? completar(datos) : {}) }, true);
 }
 
 /* ---------- Teclado ---------- */

@@ -35,6 +35,9 @@
       "dist",
       "electron",
       "src/inventario.js",
+      "src/fuentes.js",
+      "src/rss.js",
+      "src/catalogos.js",
       "semilla",
       "recursos/icon.png",
       "LICENSE",
@@ -68,7 +71,10 @@
       ],
       "category": "public.app-category.lifestyle",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "To read the barcode on your books. Images never leave this computer."
+      }
     }
   }
 }

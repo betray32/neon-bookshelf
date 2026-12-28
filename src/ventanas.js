@@ -3,6 +3,8 @@ import { panelClima } from './clima.js';
 import { aCSV, aniosDeCompra, gastos } from './inventario.js';
 import { panelJuegos } from './juegos/vistas.js';
 import { panelNoticias } from './noticias.js';
+import { panelAutores } from './panel-autores.js';
+import { panelParaTi } from './parati.js';
 import { IDIOMAS, elegirIdioma, idiomaActual, t } from './textos.js';
 
 function ventana(titulo, clase, contenido) {
@@ -79,6 +81,15 @@ function panelGastos(libros, anios, anio, ver) {
 
 /* ---------- Secciones ---------- */
 
+const enlazar = (api, avisar) => async (url) => { const r = await api.abrirEnlace(url); if (r?.error) avisar(t('d_sinEnlace')); };
+
+export function abrirDescubrir({ api, avisar, libros, cambiar, abrirAutor, agregar, alCerrar }) {
+  ventana(t('descubrir'), 'descubrir', (cerrar) => h('div', { className: 'd-zona d-parati' }, panelParaTi({ libros, cambiar, abrirEnlace: enlazar(api, avisar), abrirAutor: (a) => { cerrar(); abrirAutor(a); }, agregar: (d) => { cerrar(); agregar(d); } }))).addEventListener('close', alCerrar);
+}
+
+export function abrirAutores({ inicial, api, avisar, libros, abrir, agregar, alCerrar }) {
+  ventana(t('autores'), 'descubrir', (cerrar) => panelAutores({ libros, inicial, abrirEnlace: enlazar(api, avisar), abrirLibro: (id) => { cerrar(); abrir(id); }, agregar: (d) => { cerrar(); agregar(d); } })).addEventListener('close', alCerrar);
+}
 export function abrirNoticias({ api, avisar, libros, alCerrar }) {
   ventana(t('noticias'), 'descubrir', () => panelNoticias({ api, avisar, libros })).addEventListener('close', alCerrar);
 }
