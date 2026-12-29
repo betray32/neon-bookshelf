@@ -21,7 +21,7 @@ const estrella = () => {
 const opcionesFuera = (l) => FUERA.map((f) => h('option', { value: `fuera-${f}`, 'data-fuera': f, selected: !l.estante && f === (l.fuera ?? '') }, f ? t(`fuera_${f}`) : di('Sin indicar por qué', 'No reason given')));
 
 /** Ficha de lectura: lo personal se cambia aquí mismo y se guarda al instante. */
-export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, cambiarPosicion, lugarReal, yaLoMovi, devolver, editar, cerrar, mover, abrir, abrirAutor, abrirEnlace }) {
+export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, cambiarPosicion, simulado, lugarReal, yaLoMovi, devolver, editar, cerrar, mover, abrir, abrirAutor, abrirEnlace }) {
   const precioTexto = l.precio === null ? '' : usaDecimales() ? String(l.precio) : formatoMoneda(idiomaActual()).format(l.precio);
   const fallo = h('p', { className: 'fallo', role: 'alert' });
   // Se guardan sin volver a pintar la ficha, para no mover el cursor de quien escribe.
@@ -50,6 +50,7 @@ export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, cambiarPosic
     h('h2', {}, l.titulo),
     l.autor && h('p', { className: 'autor' }, pagina ? alAutor({ className: 'texto', 'data-foco': 'autor', title: di('Ver la página del autor', 'See the author page') }, l.autor) : l.autor),
     h('p', { className: 'datos' }, [l.genero, l.editorial, l.anio, l.posicion === 'atras' && l.estante ? t('filaAtras', l.estante) : lugarDe(l)].filter(Boolean).map((x) => h('span', {}, x))),
+    simulado && h('div', { className: 'solo-app' }, h('p', {}, h('b', {}, di('Estás mirando una simulación.', 'You are looking at a simulation.')), ' ', simulado, '.')),
     l.descripcion && seccion(t('descripcion'), h('p', { className: 'lectura' }, l.descripcion)),
     temas.length > 0 && seccion(di('Temas', 'Themes'), h('ul', { className: 'f-temas' }, temas.map(({ id }) => h('li', {}, h('b', {}, di(...GUSTOS[id])), h('span', {}, di(GUSTOS[id][2], GUSTOS[id][3])))))),
     seccion(t('estrellas'), h('div', { className: 'estrellas', role: 'group', 'aria-label': t('estrellas') }, [1, 2, 3, 4, 5].map((n) =>
@@ -68,7 +69,7 @@ export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, cambiarPosic
     seccion(di('Leer más sobre este libro', 'Read more about this book'), enlaces(sobreLibro(l, { ingles }), 'web-libro')),
     lugarReal && h('div', { className: 'solo-app' }, h('p', {}, h('b', {}, di('Movido solo en la app.', 'Moved in the app only.')), ' ', l.estante && lugarReal === l.estante ? di(`En tu librero real está en otro lugar de ${lugarReal}.`, `In your real bookcase it has another spot on ${lugarReal}.`) : di(`En tu librero real está en: ${lugarReal}.`, `In your real bookcase it is on: ${lugarReal}.`)),
       h('div', { className: 'pie' }, h('button', { 'data-foco': 'devolver', onclick: devolver }, di('Devolver', 'Put back')), h('button', { 'data-foco': 'ya-lo-movi', onclick: yaLoMovi }, di('Ya lo moví de verdad', 'I really moved it')))),
-    h('div', { className: 'par' },
+    !simulado && h('div', { className: 'par' },
       h('label', { className: 'campo' }, t('estante'),
         h('select', { 'data-foco': 'estante', onchange: (e) => { const o = e.target.selectedOptions[0]; cambiarRepisa(o.dataset.fuera === undefined ? o.value : '', o.dataset.fuera); } },
           [...new Set([...repisas, l.estante])].filter(Boolean).map((r) => h('option', { value: r, selected: r === l.estante }, r)), h('optgroup', { label: t('sin_estante') }, opcionesFuera(l)))),

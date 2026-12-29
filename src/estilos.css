@@ -486,3 +486,11 @@ dialog.cofre, .cofre-sale { transform-origin: var(--baul, 50% 80%); } .cofre-sal
 .mv-zona { display: grid; gap: 14px; } .mv-lista { display: grid; margin: 0; padding: 0; list-style: none; } .mv-lista li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--linea); } .mv-lista li:first-child { border-top: 0; }
 .mv-lista :is(img, i) { width: 38px; height: 56px; border-radius: 4px; object-fit: cover; } .mv-lista li > div:not(.mv-botones) { display: grid; } .mv-lista span { color: var(--gris); } .mv-botones { display: flex; gap: 6px; }
 @media (max-width: 760px) { .mv-lista li { grid-template-columns: 38px minmax(0, 1fr); } .mv-botones { grid-column: 2; } }
+
+/* Recorrer una simulación: su barra ocupa el lugar de la de arriba */
+.recorrido { position: fixed; left: 50%; top: 14px; translate: -50%; z-index: 3; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 8px; border: 1px solid var(--linea); border-radius: 20px; background: var(--flota); box-shadow: var(--filo), 0 14px 36px rgb(0 0 0 / .45); backdrop-filter: var(--desenfoque); white-space: nowrap; }
+.recorrido > button:not(.icono) { display: inline-flex; align-items: center; gap: 8px; } .recorrido button { min-height: 40px; } .recorrido select { width: auto; min-height: 40px; }
+.recorrido p { color: var(--gris); font-variant-numeric: tabular-nums; } .recorrido .con-cinta::before { content: ''; display: inline-block; width: 6px; height: 18px; margin-right: 9px; border-radius: 1px; background: #e8952e; vertical-align: -4px; }
+.organizar .es-simulacion { position: sticky; bottom: 0; z-index: 2; margin: 0; background: linear-gradient(rgb(255 179 71 / .09), rgb(255 179 71 / .09)), #10141f; box-shadow: 0 -14px 30px rgb(0 0 0 / .4); } .organizar .es-simulacion .pie { margin: 0; padding: 0; } .organizar .ideas button { scroll-margin-bottom: 170px; }
+.recorriendo :is(.barra, .muelle, .abre-baul) { display: none; } .con-panel .recorrido, body:has(dialog[open]:not(.pregunta)) .recorrido { visibility: hidden; }
+@media (max-width: 860px) { .recorrido p { display: none; } }

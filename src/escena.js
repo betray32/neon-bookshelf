@@ -301,7 +301,19 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     }
   }
 
-  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null, quedar = false, aparte = null } = {}) {
+  /** Un marcapáginas que asoma del lomo señala los libros que cambian de repisa. Viaja con el libro. */
+  let telaCinta = null;
+  function ponerCinta(o, si) {
+    if (!si) { o.cinta?.removeFromParent(); o.cinta = null; return; }
+    if (o.cinta?.parent === o.malla) return;
+    if (!telaCinta) { telaCinta = { g: new THREE.BoxGeometry(.055, .26, .014), m: new THREE.MeshBasicMaterial({ color: '#e8952e' }) }; compartidos.add(telaCinta.m); }
+    const { grosor, alto } = medidas(o.libro);
+    o.cinta = new THREE.Mesh(telaCinta.g, telaCinta.m);
+    o.cinta.position.set(grosor / 2 - .07, alto / 2 - .03, FONDO / 2 + .012);
+    o.malla.add(o.cinta);
+  }
+
+  function ordenar(grupos, { portadas = false, filaPropia = false, enfocar = false, conPilas = false, fijo = false, vuelo = null, quedar = false, aparte = null, marcados = null } = {}) {
     for (const x of [...repisas.children]) { x.removeFromParent(); x.traverse((m) => { m.geometry?.dispose(); if (m.material && !compartidos.has(m.material)) { m.material.map?.dispose(); m.material.dispose(); } }); }
     const claro = mueble === 'claro', tabla = claro ? blanco : muro;
     tubos = []; pestanas = []; sobrePestana = null;
@@ -362,6 +374,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     bajoVista = baul ? baul.y - .9 : alturas.at(-1) - .95;
     encuadrar();
     const corridos = fines.map((fin) => Math.max(0, (ANCHO / 2 - fin) / 2));
+    for (const [id, o] of libros) ponerCinta(o, !!marcados?.has(id));
     const aLaVista = new Set([...libros].filter(([, o]) => o.meta?.escala).map(([id]) => id));
     for (const [id, o] of libros) {
       if (puestos.has(id)) {

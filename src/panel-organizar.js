@@ -1,5 +1,5 @@
 import { equis, h } from './dom.js';
-import { t } from './textos.js';
+import { di, t } from './textos.js';
 
 const temaTexto = (idea, x) => (idea === 'mio' ? x || t('sin_genero') : idea === 'epoca' ? t(`epoca_${x}`) : idea === 'color' ? t(`tono_${x}`) : idea === 'lectura' ? t(`estado_${x}`) : idea === 'autor' ? x || t('sin_autor') : x || t('sin_genero'));
 /** "A, B, C": con autores basta la primera y la última letra. */
@@ -7,7 +7,7 @@ const resumen = (idea, temas) => (idea === 'autor' && temas.length > 1 ? t('entr
   : temas.slice(0, 4).map((x) => temaTexto(idea, x)).join(', ') + (temas.length > 4 ? t('yMas', temas.length - 4) : ''));
 const linea = (l) => `${l.titulo}${l.autor ? `, ${l.autor}` : ''}`;
 
-export function panelOrganizar({ ideas, idea, propuesta, notas, elegir, aplicar, cerrar }) {
+export function panelOrganizar({ ideas, idea, propuesta, notas, elegir, aplicar, recorrer, cerrar }) {
   const observaciones = [
     ...notas.dispersos.slice(0, 5).map((d) => t('notaDisperso', d.autor, d.repisas)),
     notas.dispersos.length > 5 && t('notaDispersos', notas.dispersos.length - 5),
@@ -25,7 +25,8 @@ export function panelOrganizar({ ideas, idea, propuesta, notas, elegir, aplicar,
     ideas.length > 0 && h('div', { className: 'ideas', role: 'group', 'aria-label': t('simulaciones') }, ideas.map(({ id, movidos }) =>
       h('button', { 'aria-pressed': String(id === idea), 'data-foco': `idea-${id}`, onclick: () => elegir(id === idea ? null : id) },
         h('b', {}, t(`idea_${id}`)), h('span', { className: 'cuantos' }, t('cambian', movidos)), h('span', {}, t(`idea_${id}_texto`))))),
-    propuesta && h('div', { className: 'seccion' }, h('div', { className: 'es-simulacion' }, h('p', {}, h('b', {}, t('viendoSimulacion', t(`idea_${idea}`))), ' ', t('nadaCambio')), h('button', { 'data-foco': 'dejar-igual', onclick: () => elegir(null) }, t('dejarIgual'))), h('h3', {}, t('quedaria')),
+    propuesta && h('div', { className: 'es-simulacion' }, h('p', {}, h('b', {}, t('viendoSimulacion', t(`idea_${idea}`))), ' ', t('nadaCambio')), h('div', { className: 'pie' }, h('button', { className: 'primario', 'data-foco': 'recorrer', onclick: recorrer }, di('Recorrer', 'Walk through')), h('button', { 'data-foco': 'dejar-igual', onclick: () => elegir(null) }, t('dejarIgual')))),
+    propuesta && h('div', { className: 'seccion' }, h('h3', {}, t('quedaria')),
       h('div', { className: 'quedaria' }, propuesta.repisas.map((r) => h('div', {},
         h('p', {}, h('b', {}, r.nombre), ' ', h('span', {}, t('libros', r.libros.length))),
         r.temas.length > 0 && h('p', { className: 'temas' }, resumen(idea, r.temas)),
