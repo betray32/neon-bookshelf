@@ -4,6 +4,7 @@ import './clasico.css';
 import { vestirApp } from './apariencia.js';
 import { SECCIONES, accionDe, conTecla } from './atajos.js';
 import { abrirMenu } from './menu.js';
+import { anotar, comoEstaban, conMovimientos, leerMovimientos, recordarMovimientos } from './acomodo.js';
 import { preguntar } from './preguntar.js';
 import { h, segmento, ventanaDeArriba } from './dom.js';
 import { crearEscena, NEONES, NIVELES } from './escena.js';
@@ -17,7 +18,7 @@ import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
 import { radio } from './radio.js';
 import { radioFlotante } from './reproductor.js';
-import { enlazar, abrirAjustes, abrirAtajos, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
+import { enlazar, abrirAjustes, abrirAtajos, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirMovidos, abrirNoticias } from './ventanas.js';
 import { abrirCofre } from './cofre.js';
 import { flechaArriba, volverArriba } from './arriba.js';
 import { di, elegirIdioma, idiomaActual, idiomaInicial, lugarDe, t } from './textos.js';
@@ -47,17 +48,25 @@ async function detectarGraficos() {
 const agrupacionDe = (vista) => [localStorage.getItem(`agrupar-${vista}`), VISTAS[vista]].find((a) => AGRUPACIONES.includes(a));
 const vistaInicial = localStorage.getItem('vista') === 'lomos' ? 'lomos' : 'portadas';
 const estado = { libros: [], version: null, q: '', vista: vistaInicial, por: agrupacionDe(vistaInicial), abierto: null, editando: false, organizando: false, idea: null, propuesta: null };
-let escena = null, guardando = false, listo = false, visibles = [];
+// `estado.libros` es el librero físico. Lo que se mueve en la app va en `movimientos` y se dibuja encima.
+let movimientos = leerMovimientos(), verReal = localStorage.getItem('ver-real') === 'si', escena = null, guardando = false, listo = false, visibles = [];
 
 elegirIdioma(idiomaInicial());
 document.title = __NOMBRE__;
 
 /* ---------- Datos ---------- */
 
+const enPantalla = () => (verReal || !movimientos.length ? estado.libros : conMovimientos(estado.libros, movimientos));
+const visto = (id) => enPantalla().find((l) => l.id === id);
+const fisico = (id) => estado.libros.find((l) => l.id === id);
+function ponerMovimientos(ms) { movimientos = ms; recordarMovimientos(ms); }
+function elegirReal(si) { verReal = si; localStorage.setItem('ver-real', si ? 'si' : 'no'); }
+
 function recibir(r) {
   if (r.error) return r.error;
   estado.libros = r.libros;
   estado.version = r.version;
+  if (movimientos.some((m) => !fisico(m.id))) ponerMovimientos(movimientos.filter((m) => fisico(m.id)));
   return null;
 }
 
@@ -120,7 +129,7 @@ const nombreEnBaul = (clave) => (motivoDe(clave) ? nombreGrupo(clave, 'estante')
 const detras = new Set(); // repisas que muestran su fila de atrás
 function ordenar(vuelo = null, quedar = false) {
   // Al organizar se muestra siempre el librero, con la idea elegida o como está hoy.
-  const { vista, por, q, libros } = estado.organizando ? { vista: 'lomos', por: 'estante', q: '', libros: estado.propuesta?.libros ?? estado.libros } : estado;
+  const { vista, por, q, libros } = estado.organizando ? { vista: 'lomos', por: 'estante', q: '', libros: estado.propuesta?.libros ?? estado.libros } : { ...estado, libros: enPantalla() };
   const colores = new Map(agrupar(estado.libros, por, idiomaActual()).map((g, i) => [g.clave, NEONES[i % NEONES.length]]));
   const buscando = !!q.trim(), hallados = buscar(libros, q);
   const comoEnCasa = vista === 'lomos' && por === 'estante' && !buscando;
@@ -129,7 +138,7 @@ function ordenar(vuelo = null, quedar = false) {
   const enBaul = (l) => conRepisas && !l.estante && (!!l.fuera || sueltos), dentro = hallados.filter((l) => !enBaul(l));
   const aparte = agrupar(hallados.filter(enBaul), 'estante', idiomaActual());
   const repisas = agrupar(buscando || por === 'estante' ? dentro : porAutor(dentro, idiomaActual()), por, idiomaActual());
-  const abierto = estado.libros.find((l) => l.id === estado.abierto);
+  const abierto = libros.find((l) => l.id === estado.abierto);
   if (abierto) detras[abierto.posicion === 'atras' ? 'add' : 'delete'](abierto.estante); // el libro abierto siempre está a la vista
   // Se ve una fila por repisa, como en casa; la pestaña trae la otra. Al organizar se ven las dos, la de atrás debajo.
   const grupos = !comoEnCasa ? repisas : !estado.organizando ? repisas.map((g) => {
@@ -145,6 +154,7 @@ function ordenar(vuelo = null, quedar = false) {
     aparte: conRepisas && (aparte.length || comoEnCasa) ? { nombre: di('Fuera del librero', 'Off the shelf'), libros: aparte.flatMap((g) => g.libros) } : null,
     filaPropia: comoEnCasa && enLibrero / repisas.length >= 12, enfocar: buscando || visibles.length <= 40, conPilas: comoEnCasa, portadas: vista === 'portadas', fijo: estado.organizando, vuelo, quedar,
   });
+  pintarMovidos(comoEnCasa && !estado.organizando);
   ayuda.textContent = t(comoEnCasa ? 'ayudaRepisa' : 'ayuda');
   contador.textContent = estado.q.trim() ? t('resultados', visibles.length) : t('libros', estado.libros.length);
   vacio.replaceChildren(...(visibles.length ? [] : estado.libros.length
@@ -158,7 +168,7 @@ function refrescar() {
   if (estado.organizando) { pintarOrganizar(); return; }
   ordenar();
   if (estado.abierto && !estado.editando) {
-    const l = estado.libros.find((x) => x.id === estado.abierto);
+    const l = visto(estado.abierto);
     if (l) pintarFicha(l); else cerrarPanel();
   }
 }
@@ -173,6 +183,7 @@ const ayuda = h('p', { className: 'ayuda' });
 const barra = h('header', { className: 'barra' });
 const arriba = h('button', { className: 'relieve arriba', hidden: true, onclick: () => { escena?.arriba(); barra.querySelector('[data-foco=vista-portadas]')?.focus({ preventScroll: true }); } });
 const abreBaul = h('button', { type: 'button', className: 'relieve abre-baul', hidden: true, onclick: () => mirarBaul() });
+const movidos = h('div', { className: 'movidos', role: 'status', hidden: true });
 const irAlBaul = (id, fuera) => reubicar(id, (ls) => cambiarRepisa(ls, id, '', fuera));
 /** Abre el baúl a pantalla completa. Al elegir un libro se esconde y vuelve al cerrar la ficha. */
 let volverAlBaul = false;
@@ -206,7 +217,7 @@ function pintarBarra() {
       h('select', { onchange: (e) => { estado.por = e.target.value; localStorage.setItem(`agrupar-${estado.vista}`, estado.por); ordenar(); } },
         AGRUPACIONES.map((a) => h('option', { value: a, selected: a === estado.por }, t(`grupo_${a}`))))),
     h('nav', {},
-      h('div', { className: 'grupo' }, [['lista', () => abrirLista(() => visibles, abrir)], ['gastos', () => abrirGastos(estado.libros)], ['ajustes', ajustes]].map(([k, onclick]) =>
+      h('div', { className: 'grupo' }, [['lista', () => abrirLista(enLista, abrir)], ['gastos', () => abrirGastos(estado.libros)], ['ajustes', ajustes]].map(([k, onclick]) =>
         h('button', { 'data-foco': k, 'aria-label': t(k), title: conTecla(k, t(k)), onclick: () => onclick() }, icono(k), h('span', {}, t(k))))),
       h('button', { className: 'primario', 'aria-label': t('agregar'), title: conTecla('agregar', t('agregar')), onclick: () => agregar() }, icono('agregar'), h('span', {}, t('agregar')))));
   muelle.setAttribute('aria-label', t('secciones'));
@@ -234,6 +245,8 @@ function cambiarVista(vista) {
   setTimeout(() => ayuda.classList.add('vista'), 7000);
 }
 
+/** La lista muestra las repisas del librero físico. */
+const enLista = () => visibles.map((l) => fisico(l.id) ?? l);
 /** Cambia algo de un libro desde una sección. Devuelve los libros al día, o null si no se pudo. */
 async function cambiarLibro(id, parche) {
   const error = await guardar((ls) => ls.map((x) => (x.id === id ? { ...x, ...parche } : x)));
@@ -302,17 +315,62 @@ function mostrarPanel(contenido) {
   if (foco) panel.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
 }
 
-/** Cambia el orden o las repisas y ofrece volver atrás. Devuelve si resultó. */
-async function reordenar(cambio, mensaje) {
+/** Cambia el orden físico y ofrece volver atrás. Solo después de que la persona dijo que ya movió los libros. Devuelve si resultó. */
+async function reordenar(cambio, mensaje, alVolver) {
   const antes = estado.libros, error = await guardar(cambio);
   if (error) { avisar(t(error)); return false; }
-  avisar(mensaje(), { nombre: t('deshacer'), hacer: async () => { const e = await guardar((ls) => aplicarOrden(ls, antes)); if (e) avisar(t(e)); } });
+  avisar(mensaje(), { nombre: t('deshacer'), hacer: async () => { const e = await guardar((ls) => comoEstaban(ls, antes)); if (e) { avisar(t(e)); return; } alVolver?.(); } });
   return true;
 }
-async function reubicar(id, cambio) {
-  const lugar = () => estado.libros.find((l) => l.id === id);
-  const { titulo } = lugar();
-  if (await reordenar(cambio, () => (lugar()?.estante ? t('movido', titulo, lugar().estante) : di(`«${titulo}» queda fuera del estante`, `“${titulo}” is now off the shelf`))) && estado.abierto === id) escena?.elegir(lugar()); // la vista lo sigue
+/** Mueve un libro solo en la app: el librero físico sigue igual hasta que se confirme. */
+function reubicar(id, cambio) {
+  const antes = movimientos, base = conMovimientos(estado.libros, movimientos), nuevos = cambio(base), { titulo } = fisico(id);
+  if (nuevos === base) return;
+  const seguir = () => { refrescar(); if (estado.abierto === id) escena?.elegir(visto(id)); }; // la vista lo sigue
+  elegirReal(false);
+  ponerMovimientos(anotar(estado.libros, movimientos, nuevos, id));
+  seguir();
+  const l = visto(id), dice = !movimientos.some((m) => m.id === id) ? di(`«${titulo}» volvió a su lugar real`, `“${titulo}” is back in its real place`)
+    : l.estante && l.estante === fisico(id).estante ? di(`«${titulo}» cambió de lugar en ${l.estante}, solo en la app`, `“${titulo}” has a new spot on ${l.estante}, in the app only`)
+    : l.estante ? di(`«${titulo}» va en ${l.estante}, solo en la app`, `“${titulo}” is on ${l.estante}, in the app only`) : di(`«${titulo}» va fuera del librero, solo en la app`, `“${titulo}” is off the shelf, in the app only`);
+  avisar(dice, { nombre: t('deshacer'), hacer: () => { ponerMovimientos(antes); seguir(); } });
+}
+/** La persona dice que ya movió estos libros en su casa: recién ahí cambia el librero físico. */
+async function yaMovidos(ids) {
+  const suyos = movimientos.filter((m) => ids.includes(m.id)), quedan = movimientos.filter((m) => !ids.includes(m.id)), previos = movimientos, antes = estado.libros;
+  if (!suyos.length) return;
+  const error = await guardar((ls) => conMovimientos(ls, suyos), true);
+  if (error) { avisar(t(error)); return; }
+  ponerMovimientos(quedan); refrescar();
+  avisar(suyos.length === 1 ? di(`Tu librero real ya tiene «${fisico(ids[0])?.titulo ?? ''}» en su nuevo lugar`, `Your real bookcase now has “${fisico(ids[0])?.titulo ?? ''}” in its new place`) : di(`Tu librero real ya tiene los ${suyos.length} cambios`, `Your real bookcase now has all ${suyos.length} changes`),
+    { nombre: t('deshacer'), hacer: async () => { const e = await guardar((ls) => comoEstaban(ls, antes), true); if (e) { avisar(t(e)); return; } ponerMovimientos(previos); refrescar(); } });
+}
+function devolver(ids) {
+  const antes = movimientos;
+  ponerMovimientos(movimientos.filter((m) => !ids.includes(m.id))); refrescar();
+  avisar(ids.length === 1 ? di(`«${fisico(ids[0])?.titulo ?? ''}» volvió a su lugar real`, `“${fisico(ids[0])?.titulo ?? ''}” is back in its real place`) : di('La app volvió a tu librero real', 'The app is back to your real bookcase'), { nombre: t('deshacer'), hacer: () => { ponerMovimientos(antes); refrescar(); } });
+}
+/** Dónde está un libro en casa, si en la app se ve en otra parte. */
+const lugarReal = (id) => { const m = !verReal && movimientos.some((x) => x.id === id) && fisico(id); return m ? (m.posicion === 'atras' && m.estante ? t('filaAtras', m.estante) : lugarDe(m)) : null; };
+function pintarMovidos(enCasa) {
+  const n = movimientos.length;
+  movidos.hidden = !n || !enCasa;
+  if (movidos.hidden) return;
+  const foco = movidos.contains(document.activeElement) && document.activeElement.dataset.foco;
+  movidos.replaceChildren(h('p', {}, h('b', {}, di(`${n} ${n === 1 ? 'libro movido' : 'libros movidos'} solo en la app`, `${n} ${n === 1 ? 'book' : 'books'} moved in the app only`))),
+    segmento('ver', di('Qué librero ver', 'Which bookcase to see'), [['real', di('Mi librero real', 'My real bookcase')], ['app', di('Con mis cambios', 'With my changes')]], verReal ? 'real' : 'app', (v) => { elegirReal(v === 'real'); ordenar(null, true); }),
+    h('button', { 'data-foco': 'revisar', onclick: revisarMovidos }, di('Revisar', 'Review')));
+  if (foco) movidos.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
+}
+function revisarMovidos() {
+  abrirMovidos(() => { const app = conMovimientos(estado.libros, movimientos); return movimientos.map((m) => ({ real: fisico(m.id), app: app.find((l) => l.id === m.id) })); }, {
+    confirmar: yaMovidos, devolver,
+    confirmarTodos: async () => {
+      const n = movimientos.length;
+      if (n > 1 && !await preguntar({ clase: 'p-fila', pierde: true, libros: movimientos.slice(0, 7).map((m) => fisico(m.id)), titulo: di(`¿Ya moviste los ${n} libros de verdad?`, `Have you really moved all ${n} books?`), texto: di('Tu librero real pasa a ser el que ves en la app.', 'Your real bookcase becomes the one you see in the app.'), si: di('Sí, ya los moví', 'Yes, I moved them'), no: di('Todavía no', 'Not yet') })) return;
+      await yaMovidos(movimientos.map((m) => m.id));
+    },
+  });
 }
 
 /* ---------- Organizar ---------- */
@@ -368,9 +426,10 @@ function pintarOrganizar(vuelo) {
       const { propuesta } = estado;
       if (!await confirmarOrden(propuesta, estado.idea)) return;
       if (estado.propuesta !== propuesta) return; // cambió mientras se preguntaba
-      const orden = propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden);
+      const orden = propuesta.libros, esMio = estado.idea === 'mio', recordar = guardarMiOrden(orden), previos = movimientos;
       estado.idea = null;
-      if (await reordenar((ls) => aplicarOrden(ls, orden), () => t(esMio ? 'ordenRecuperado' : 'ordenAplicado'))) {
+      if (await reordenar((ls) => aplicarOrden(ls, orden), () => t(esMio ? 'ordenRecuperado' : 'ordenAplicado'), () => { ponerMovimientos(previos); refrescar(); })) {
+        if (previos.length) ponerMovimientos([]); // el orden recién confirmado reemplaza lo que estaba a prueba
         if (esMio) localStorage.removeItem('mi-orden'); else recordar();
         pintarOrganizar();
       }
@@ -384,6 +443,8 @@ function pintarOrganizar(vuelo) {
 function pintarFicha(l) {
   mostrarPanel(ficha(l, {
     libros: estado.libros, abrir, abrirAutor: (a) => seccion('autores', a), abrirEnlace: enlazar(api, avisar),
+    lugarReal: lugarReal(l.id), yaLoMovi: () => yaMovidos([l.id]), devolver: () => devolver([l.id]),
+    cambiarPosicion: (posicion) => reubicar(l.id, (ls) => ls.map((x) => (x.id === l.id ? { ...x, posicion } : x))),
     cambiar: async (parche, callado) => {
       const error = await guardar((ls) => ls.map((x) => (x.id === l.id ? { ...x, ...parche } : x)), callado);
       if (error) avisar(t(error));
@@ -396,7 +457,7 @@ function pintarFicha(l) {
 
 async function abrir(id) {
   if (estado.editando && !await dejarEdicion()) return;
-  const l = estado.libros.find((x) => x.id === id);
+  const l = visto(id);
   if (!l) return;
   dejarOrganizar();
   estado.abierto = id;
@@ -459,13 +520,20 @@ function editar(l, esNuevo = false) {
     },
     guardar: async (libro, otro) => {
       clearTimeout(espera);
+      // Editar los datos no mueve el librero físico sin preguntar.
+      const lugar = (x) => [x.estante ?? '', x.posicion ?? '', x.fuera ?? ''].join('\n'), cambia = !esNuevo && fisico(l.id) && lugar(libro) !== lugar(l);
+      const { estante, posicion, fuera } = libro;
+      const deVerdad = !cambia || await preguntar({ clase: 'p-cae', pierde: true, libros: [libro], titulo: di('¿Ya lo moviste de verdad?', 'Have you really moved it?'), texto: di(`Le cambiaste el lugar a «${libro.titulo}». Si todavía no lo mueves en tu librero, el cambio queda solo en la app.`, `You changed where “${libro.titulo}” goes. If you have not moved it in your bookcase yet, the change stays in the app only.`), si: di('Sí, ya lo moví', 'Yes, I moved it'), no: di('No, solo en la app', 'No, in the app only') });
+      if (!deVerdad) libro = { ...libro, estante: l.estante, posicion: l.posicion, fuera: l.fuera };
       // Se sigue editando hasta que quede guardado: si falla, no se pierde lo escrito.
       const error = await guardar((ls) => (ls.some((x) => x.id === libro.id) ? ls.map((x) => (x.id === libro.id ? fusionar(x, l, libro) : x)) : [...ls, libro]));
       if (error) return error;
       estado.editando = false;
       edicion = null;
+      if (cambia && deVerdad) ponerMovimientos(movimientos.filter((m) => m.id !== l.id));
       refrescar();
       avisar(t('guardado', libro.titulo));
+      if (!deVerdad) reubicar(l.id, (ls) => (estante === l.estante ? ls : cambiarRepisa(ls, l.id, estante, fuera)).map((x) => (x.id === l.id ? { ...x, posicion, fuera } : x)));
       // Al agregar varios seguidos se recuerda dónde van.
       if (esNuevo) { limpiarBusqueda(); if (otro) agregar({ estante: libro.estante, posicion: libro.posicion, fuera: libro.fuera }); else cerrarPanel(); } else abrir(libro.id);
       return null;
@@ -504,7 +572,7 @@ async function agregar(datos = {}) {
 
 const irABuscar = () => { if (!panel.hidden) cerrarPanel(); buscador.focus(); buscador.select(); };
 const ACCIONES = {
-  agregar: () => agregar(), buscar: irABuscar, lista: () => abrirLista(() => visibles, abrir), gastos: () => abrirGastos(estado.libros), ajustes, atajos: () => abrirAtajos(),
+  agregar: () => agregar(), buscar: irABuscar, lista: () => abrirLista(enLista, abrir), gastos: () => abrirGastos(estado.libros), ajustes, atajos: () => abrirAtajos(),
   baul: () => mirarBaul(), musica: () => radio.alternar(), inicio: () => escena?.inicio(), acercar: () => escena?.acercar(.8), alejar: () => escena?.acercar(1.25),
   portadas: () => verComo('portadas'), lomos: () => verComo('lomos'), organizar: () => { if (!estado.organizando) organizar(); },
   editar: () => editar(estado.libros.find((l) => l.id === estado.abierto)), autor: () => verAutor(estado.libros.find((l) => l.id === estado.abierto)),
@@ -524,7 +592,11 @@ async function marcar(l, parche, dice) {
 function menuDeLibro(l) {
   const abierto = estado.abierto === l.id, repisas = agrupar(estado.libros.filter((x) => x.estante), 'estante', idiomaActual()).map((g) => g.clave);
   const ir = (estante, fuera) => () => reubicar(l.id, (ls) => cambiarRepisa(ls, l.id, estante, fuera));
-  return { titulo: l.titulo, detalle: [l.autor, lugarDe(l)].filter(Boolean).join(', '), items: [
+  const real = lugarReal(l.id);
+  return { titulo: l.titulo, detalle: [l.autor, real ? di(`en casa: ${real}`, `at home: ${real}`) : lugarDe(l)].filter(Boolean).join(', '), items: [
+    real && { texto: di('Ya lo moví de verdad', 'I really moved it'), icono: 'mueble', hacer: () => yaMovidos([l.id]) },
+    real && { texto: di('Devolver a su lugar real', 'Back to its real place'), icono: 'volver', hacer: () => devolver([l.id]) },
+    real && '-',
     abierto ? { texto: di('Cerrar la ficha', 'Close details'), icono: 'cerrar', tecla: 'Esc', hacer: cerrarPanel } : { texto: di('Ver la ficha', 'See details'), icono: 'ficha', hacer: () => abrir(l.id) },
     { texto: di('Editar', 'Edit'), icono: 'editar', tecla: abierto && 'E', hacer: async () => { if (!abierto) await abrir(l.id); if (estado.abierto === l.id) editar(estado.libros.find((x) => x.id === l.id)); } },
     '-',
@@ -575,7 +647,7 @@ addEventListener('contextmenu', (e) => {
   if (document.querySelector('dialog[open]') || escena?.soltar()) return;
   if (estado.editando) { abrirMenu(x, y, { nombre: di('Opciones del formulario', 'Form options'), items: [{ texto: di('Cerrar sin guardar', 'Close without saving'), icono: 'cerrar', tecla: 'Esc', hacer: () => edicion?.cancelar() }] }); return; }
   const enEscena = !!e.target.closest?.('#escena'), que = enEscena && escena ? escena.que(x, y) : {};
-  const l = !estado.organizando && estado.libros.find((b) => b.id === (estado.abierto && (enEscena || e.target.closest?.('.panel')) ? estado.abierto : que.id));
+  const l = !estado.organizando && enPantalla().find((b) => b.id === (estado.abierto && (enEscena || e.target.closest?.('.panel')) ? estado.abierto : que.id));
   abrirMenu(x, y, l ? menuDeLibro(l) : menuGeneral(que));
 });
 
@@ -627,7 +699,7 @@ async function iniciar() {
         const l = id && estado.libros.find((b) => b.id === id);
         etiqueta.classList.toggle('visible', !!l);
         if (!l) return;
-        etiqueta.replaceChildren(...[h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), estado.propuesta && h('span', {}, t('ahoraEn', lugarDe(l)))].filter(Boolean));
+        etiqueta.replaceChildren(...[h('b', {}, l.titulo), l.autor && h('span', {}, l.autor), (estado.propuesta || lugarReal(id)) && h('span', {}, estado.propuesta ? t('ahoraEn', lugarDe(l)) : di(`En casa: ${lugarReal(id)}`, `At home: ${lugarReal(id)}`))].filter(Boolean));
         etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 90)}px)`;
       },
     });
@@ -645,7 +717,7 @@ async function iniciar() {
   }
   listo = true;
   pintarBarra();
-  app.append(barra, vacio, panel, muelle, controles, arriba, abreBaul, ayuda, etiqueta);
+  app.append(barra, vacio, panel, muelle, controles, movidos, arriba, abreBaul, ayuda, etiqueta);
   document.body.classList.add('lista');
   ordenar();
   escena?.entrar();
@@ -653,7 +725,7 @@ async function iniciar() {
   portada.classList.add('salida');
   setTimeout(() => portada.remove(), 700);
   if (error) avisar(t(error)); else if (detectado) avisar(detectado);
-  if (!escena) { avisar(t('sinGPU')); abrirLista(() => visibles, abrir); }
+  if (!escena) { avisar(t('sinGPU')); abrirLista(enLista, abrir); }
   api.alCambiar(releer);
   api.alCerrarVentana(async (preguntando) => {
     if (estado.editando && edicion.cambios().length) { preguntando(); if (!await dejarEdicion()) return false; }

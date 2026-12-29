@@ -21,7 +21,7 @@ const estrella = () => {
 const opcionesFuera = (l) => FUERA.map((f) => h('option', { value: `fuera-${f}`, 'data-fuera': f, selected: !l.estante && f === (l.fuera ?? '') }, f ? t(`fuera_${f}`) : di('Sin indicar por qué', 'No reason given')));
 
 /** Ficha de lectura: lo personal se cambia aquí mismo y se guarda al instante. */
-export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, editar, cerrar, mover, abrir, abrirAutor, abrirEnlace }) {
+export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, cambiarPosicion, lugarReal, yaLoMovi, devolver, editar, cerrar, mover, abrir, abrirAutor, abrirEnlace }) {
   const precioTexto = l.precio === null ? '' : usaDecimales() ? String(l.precio) : formatoMoneda(idiomaActual()).format(l.precio);
   const fallo = h('p', { className: 'fallo', role: 'alert' });
   // Se guardan sin volver a pintar la ficha, para no mover el cursor de quien escribe.
@@ -66,12 +66,14 @@ export function ficha(l, { libros, repisas, cambiar, cambiarRepisa, editar, cerr
     suyos.length > 0 && seccion(di('También tienes de este autor', 'Also yours by this author'), tapas(suyos, 'suyo')),
     otros.length > 0 && seccion(di('Conversa con estos libros tuyos', 'In conversation with these books of yours'), tapas(otros, 'afin')),
     seccion(di('Leer más sobre este libro', 'Read more about this book'), enlaces(sobreLibro(l, { ingles }), 'web-libro')),
+    lugarReal && h('div', { className: 'solo-app' }, h('p', {}, h('b', {}, di('Movido solo en la app.', 'Moved in the app only.')), ' ', l.estante && lugarReal === l.estante ? di(`En tu librero real está en otro lugar de ${lugarReal}.`, `In your real bookcase it has another spot on ${lugarReal}.`) : di(`En tu librero real está en: ${lugarReal}.`, `In your real bookcase it is on: ${lugarReal}.`)),
+      h('div', { className: 'pie' }, h('button', { 'data-foco': 'devolver', onclick: devolver }, di('Devolver', 'Put back')), h('button', { 'data-foco': 'ya-lo-movi', onclick: yaLoMovi }, di('Ya lo moví de verdad', 'I really moved it')))),
     h('div', { className: 'par' },
       h('label', { className: 'campo' }, t('estante'),
         h('select', { 'data-foco': 'estante', onchange: (e) => { const o = e.target.selectedOptions[0]; cambiarRepisa(o.dataset.fuera === undefined ? o.value : '', o.dataset.fuera); } },
           [...new Set([...repisas, l.estante])].filter(Boolean).map((r) => h('option', { value: r, selected: r === l.estante }, r)), h('optgroup', { label: t('sin_estante') }, opcionesFuera(l)))),
       l.estante && h('label', { className: 'campo' }, t('posicion'),
-        h('select', { 'data-foco': 'posicion', onchange: (e) => cambiar({ posicion: e.target.value }) }, POSICIONES.map((p) => h('option', { value: p, selected: p === l.posicion }, t(`posicion_${p}`)))))),
+        h('select', { 'data-foco': 'posicion', onchange: (e) => cambiarPosicion(e.target.value) }, POSICIONES.map((p) => h('option', { value: p, selected: p === l.posicion }, t(`posicion_${p}`)))))),
     h('div', { className: 'par' },
       h('label', { className: 'campo' }, t('fechaCompra'),
         h('input', { type: 'date', value: l.fechaCompra, 'data-foco': 'fecha', min: '1900-01-01', max: '9999-12-31', onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); }, onchange: (e) => { if (!e.target.value || esFecha(e.target.value)) guardarFecha(e.target); }, onblur: (e) => guardarFecha(e.target) })),

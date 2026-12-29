@@ -123,12 +123,13 @@ export function crearLibro(l, anisotropia, conTapa = false, { grosor, alto, s } 
     ctx.save(); ctx.translate(W - c, 0); ctx.scale(c / Math.round(FONDO / alto * 1400), H / 1400);
     dibujarTapa(ctx, l, s, 0, Math.round(FONDO / alto * 1400), 1400);
     ctx.restore();
-    cargarPortada(l, (img) => { ponerPortada(ctx, l, img, W - c, c, H, FONDO / alto); ajustarFondo(malla, img, FONDO / alto); mapa.needsUpdate = true; });
+    cargarPortada(l, (img) => { ponerPortada(ctx, l, img, W - c, c, H, FONDO / alto); ajustarFondo(malla, img, FONDO / alto); mapa.needsUpdate = true; }, () => { malla.userData.sinFoto = false; });
   }
   const malla = new THREE.Mesh(
     geometria(grosor, alto, { lomo: [0, w / W], tapa: conTapa ? [(w + franja * 2) / W, 1] : liso, contratapa: liso, tinte: liso, paginas: [(w + franja + 8) / W, (w + franja + 18) / W] }),
     material(mapa));
   malla.castShadow = malla.receiveShadow = true;
+  malla.userData.sinFoto = conTapa && !!l.portada; // hasta que su foto esté dibujada
   return malla;
 }
 
@@ -156,10 +157,11 @@ export function crearDetalle(l, anisotropia) {
   return malla;
 }
 
-function cargarPortada(l, lista) {
+function cargarPortada(l, lista, alTerminar) {
   if (!l.portada) return;
   const img = new Image();
-  img.onload = () => lista(img);
+  img.onload = () => { lista(img); alTerminar?.(); };
+  img.onerror = () => alTerminar?.();
   img.src = `/portadas/${l.portada}`;
 }
 

@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import logo from './logo.svg?raw';
 import { crearBaul, materialesBaul } from './baul.js';
 import { holguras, medidas as medidasDe } from './inventario.js';
+import { CIERRE, ESPERA, LLEGADA, cierre, encendido, llegada, turno } from './entrada.js';
 import { FONDO, crearDetalle, crearLibro, soltar } from './libro3d.js';
 
 export const NEONES = ['#4fb4ff', '#ff6fa8', '#ffb347', '#5ff0c0', '#a98bff', '#ff7a5c'];
@@ -19,6 +20,7 @@ const GRAFICOS = {
   fluida: { nitidez: 1.25, muestras: 4, resplandor: false, sombras: 0, luces: 2, polvo: false },
 };
 export const NIVELES = Object.keys(GRAFICOS);
+const RESPLANDOR = .36;
 const HOLGURA = 16; // ms por cuadro: lo justo para llegar a 60 cuadros por segundo con algo de margen
 const RADIO = 24, ANCHO = 21, FILA = 3.35, FOV = 42;
 const suave = (actual, meta, ritmo, dt) => actual + (meta - actual) * (1 - Math.exp(-ritmo * dt));
@@ -83,7 +85,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   escena.add(luzLibro);
 
   const compositor = new EffectComposer(render, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-  const brillo = new UnrealBloomPass(new THREE.Vector2(1, 1), .36, .5, 1.05);
+  const brillo = new UnrealBloomPass(new THREE.Vector2(1, 1), RESPLANDOR, .5, 1.05);
   compositor.addPass(new RenderPass(escena, camara));
   compositor.addPass(brillo);
   compositor.addPass(new OutputPass());
@@ -133,6 +135,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   let distBase = 15, primeraVista = true, enfocado = false, ultimoGesto = 0, omitidos = 0, anchoPanel = 0;
   const cam = { x: 0, y: 0, d: 15 }, meta = { x: 0, y: 0, d: 15 }, raton = { x: 0, y: 0 }, giroCam = { x: 0, y: 0 };
   const niebla = { cerca: 1, lejos: 2 };
+  let aclara = null; // desde cuándo se está mostrando el mueble
 
   const altoVisible = (d) => 2 * d * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
   function acotar() {
@@ -187,7 +190,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     if (viejo) { malla.position.copy(viejo.malla.position); malla.rotation.copy(viejo.malla.rotation); malla.scale.copy(viejo.malla.scale); malla.visible = viejo.malla.visible; soltar(viejo.malla); }
     else { malla.scale.setScalar(.001); malla.position.set(meta.x, meta.y, meta.d * .6); }
     escena.add(malla);
-    const o = { malla, meta: viejo?.meta ?? null, retardo: 0, firma: f, conTapa, libro: l, orden: viejo?.orden };
+    const o = { malla, meta: viejo?.meta ?? null, retardo: 0, firma: f, conTapa, libro: l, orden: viejo?.orden, entra: viejo?.entra ?? 0, parte: viejo?.parte ?? 0 };
     libros.set(l.id, o);
     return o;
   }
@@ -195,7 +198,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   async function cargar(lista, alProgreso) {
     emblema.visible = true; engrosar = holguras(lista, ANCHO);
     modo = 'carga';
-    carga = { total: lista.length, saltar: false, t0: reloj };
+    carga = { total: lista.length, saltar: false, t0: reloj, vista: { ...cam } };
     const minimo = calmado.matches ? 0 : 2600, inicio = performance.now();
     let t0 = inicio;
     for (let i = 0; i < lista.length; i++) {
@@ -208,12 +211,25 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     while (!carga.saltar && performance.now() - inicio < minimo) await new Promise(requestAnimationFrame);
   }
 
+  /** El giro se cierra primero; el mueble aparece recién cuando ya no queda nada en el aire. */
   function entrar() {
+    if (calmado.matches || !libros.size) { mostrar(); return; }
+    modo = 'cierre'; carga.cierra = reloj;
+  }
+  function mostrar() {
     modo = 'biblioteca';
-    encendidoDesde = reloj + (calmado.matches ? -9 : .5);
-    niebla.cerca = 26; niebla.lejos = 60;
-    let i = 0;
-    for (const o of libros.values()) { o.retardo = calmado.matches ? 0 : reloj + (i++ / libros.size) * .9; }
+    Object.assign(cam, { x: meta.x, y: meta.y, d: meta.d }); // el cambio de encuadre no se ve: la escena está vacía
+    encendidoDesde = reloj + (calmado.matches ? -9 : .15);
+    if (calmado.matches) { niebla.cerca = 26; niebla.lejos = 60; } else aclara = reloj; // el mueble sale de la oscuridad
+    emblema.visible = false;
+    const arriba = calmado.matches ? 0 : alturas.findIndex((y) => y < meta.y + altoVisible(meta.d) / 2);
+    for (const o of libros.values()) {
+      o.retardo = 0; o.quieto = false;
+      if (calmado.matches || !o.meta) continue;
+      o.malla.scale.setScalar(.001); o.malla.visible = false;
+      if (o.meta.escala && o.lugar) o.entra = reloj + .12 + turno(o.lugar.x / ANCHO + .5, o.lugar.fila - arriba);
+      else if (o.meta.x !== undefined) { o.malla.position.set(o.meta.x, o.meta.y, o.meta.z); o.malla.rotation.set(0, o.meta.giro + o.meta.frente, o.meta.vuelco); }
+    }
   }
 
   function sincronizar(lista) {
@@ -358,7 +374,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
           o.malla.rotation.set(0, p.giro, o.meta.vuelco); o.retardo = reloj + .16 + (o.lugar.x + ANCHO / 2) * .012;
         }
       } else if (o.meta && !enBaul.has(id)) o.meta = { ...o.meta, escala: 0 };
-      o.quieto = false;
+      o.quieto = false; if (o.parte) o.entra = o.parte = 0; // reordenar a mitad de camino: sigue desde donde va
     }
     for (const { ls, fila: f, atras } of escondidos) for (const l of ls) {
       const o = libros.get(l.id), d = o.meta?.x === undefined ? { ...enPared(0, medidas(l).alto / 2 + alturas[f], -FONDO), frente: 0, vuelco: 0 } : o.meta;
@@ -388,7 +404,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     for (const tr of tramos) {
       const y = alturas[tr.fila], base = new THREE.Color(tr.color), corrido = corridos[tr.fila];
       const m = !claro && agregar(tira(tr.x0 + corrido, tr.x1 + corrido, .1, .145, y - .085, y - .04), new THREE.MeshBasicMaterial());
-      const tubo = { m: m ? m.material : null, base: claro ? CALIDA : base, y, x: (tr.x0 + tr.x1) / 2 + corrido, fase: Math.random() * .5, rotulo: null };
+      const tubo = { m: m ? m.material : null, base: claro ? CALIDA : base, y, x: (tr.x0 + tr.x1) / 2 + corrido, fase: .2 + Math.min(tr.fila, 6) * .08, rotulo: null }; // de arriba abajo
       {
         const p = enPared(tr.x0 + corrido + tr.r.ancho / 2, y - .34, .16);
         tr.r.m.position.copy(p); tr.r.m.rotation.y = p.giro;
@@ -575,7 +591,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
   const enPantalla = (e) => punto.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
   lienzo.addEventListener('pointerdown', (e) => {
     if (modo === 'carga') { carga.saltar = true; return; }
-    if (e.button !== 0) return;
+    if (e.button !== 0 || modo === 'cierre') return;
     clearTimeout(espera);
     if (movible && !detalle) {
       enPantalla(e);
@@ -714,21 +730,40 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     if (final === 1) { m.rotation.y = d.giro + d.frente; o.vuelo = null; o.quieto = false; o.retardo = 0; }
   }
 
+  /** Devuelve si el libro todavía está entrando a su repisa. */
+  function seguirEntrada(o, id) {
+    const d = o.meta, m = o.malla;
+    if (!o.parte) {
+      const falta = deFrente && (!o.conTapa || m.userData.sinFoto) && reloj < o.entra + ESPERA;
+      if (reloj < o.entra || falta) { m.visible = false; return true; }
+      o.parte = reloj;
+    }
+    const p = (reloj - o.parte) / LLEGADA, { fuera, escala } = llegada(p, RADIO);
+    m.position.set(d.x + Math.sin(d.giro) * fuera, d.y, d.z + Math.cos(d.giro) * fuera);
+    m.rotation.set(0, d.giro + d.frente, d.vuelco); m.scale.setScalar(escala);
+    m.visible = id !== elegido;
+    if (p >= 1) { o.entra = o.parte = 0; o.quieto = false; }
+    return true;
+  }
+
   function moverLibros(dt) {
-    if (modo === 'carga') {
+    if (modo === 'carga' || modo === 'cierre') {
+      const c = modo === 'cierre' ? cierre((reloj - carga.cierra) / CIERRE) : { radio: 1, escala: 1, vuelta: 0 };
+      if (modo === 'cierre' && reloj - carga.cierra >= CIERRE) { mostrar(); return; }
       const t = reloj - carga.t0, n = carga.total;
       for (const o of libros.values()) {
-        const f = n > 1 ? o.orden / (n - 1) : .5, a = o.orden * (n > 40 ? .35 : Math.PI * 2 / n) + t * .85;
-        const r = 3.9, m = o.malla, h = (f - .5) * 3.4;
-        v.set(Math.sin(a) * r + cam.x, cam.y + .45 + h + Math.sign(h || 1) * 1.05 + Math.sin(t * 1.2 + o.orden) * .05, cam.d - 9.5 + Math.cos(a) * r);
-        m.position.lerp(v, 1 - Math.exp(-7 * dt));
+        const f = n > 1 ? o.orden / (n - 1) : .5, a = o.orden * (n > 40 ? .35 : Math.PI * 2 / n) + t * .85 + c.vuelta;
+        const r = 3.9 * c.radio, m = o.malla, h = (f - .5) * 3.4;
+        v.set(Math.sin(a) * r + cam.x, cam.y + .5 + (h + Math.sign(h || 1) * 1.05 - .05 + Math.sin(t * 1.2 + o.orden) * .05) * c.radio, cam.d - 9.5 + Math.cos(a) * r);
+        m.position.lerp(v, 1 - Math.exp(-(modo === 'cierre' ? 16 : 7) * dt));
         m.rotation.set(0, a, Math.sin(a + t) * .12);
-        m.scale.setScalar(suave(m.scale.x, .3, 6, dt));
+        m.scale.setScalar(Math.max(.001, modo === 'cierre' ? Math.min(m.scale.x, .3 * c.escala) : suave(m.scale.x, .3, 6, dt)));
       }
       return;
     }
     for (const [id, o] of libros) {
       if (o.vuelo && o.meta?.escala) { seguirVuelo(o); continue; }
+      if (o.entra) { if (o.meta?.escala && id !== llevado) { seguirEntrada(o, id); continue; } o.entra = o.parte = 0; }
       if (o.quieto || !o.meta || reloj < o.retardo || id === llevado) continue;
       const m = o.malla, d = o.meta, activo = id === sobre;
       const fuera = activo ? .8 : 0, sube = activo ? .14 : 0;
@@ -780,6 +815,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
 
   function encender() {
     const t = reloj - encendidoDesde;
+    brillo.strength = RESPLANDOR * (calmado.matches ? 1 : encendido(t - .95)); // el resplandor crece cuando los tubos ya están prendidos
     for (const tubo of marcoNeon ? [marcoNeon, ...tubos] : tubos) {
       if (!tubo.m) { // sobre blanco, los rótulos van en tinta
         tubo.rotulo?.color.set('#fff'); tubo.pestana?.material.color.set(tubo.pestana === sobrePestana ? '#a9d4ff' : '#fff');
@@ -787,9 +823,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
       }
       // Todos los colores brillan igual aunque el ojo vea más el verde que el rosado.
       tubo.fuerza ??= 1.25 / (.2126 * tubo.base.r + .7152 * tubo.base.g + .0722 * tubo.base.b);
-      // Parpadeo de neón al prenderse, una sola vez.
-      const x = t - tubo.fase;
-      const f = x < 0 ? 0 : x > .55 || calmado.matches ? 1 : (Math.sin(x * 70) > -.2 ? .25 + x : .05);
+      const f = calmado.matches ? 1 : encendido(t - tubo.fase);
       const n = f * (detalle && !detalle.volver ? .45 : 1);
       tubo.m.color.copy(tubo.base).multiplyScalar(tubo.fuerza * n);
       tubo.rotulo?.color.copy(tubo.base).lerp(temporal.set('#ffffff'), .45).multiplyScalar(1.12 * n);
@@ -815,7 +849,9 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     if (baja !== bajo) alBajar?.(bajo = baja);
     reloj += dt;
     const k = calmado.matches ? 60 : 7;
-    for (const e of ['x', 'y', 'd']) cam[e] = suave(cam[e], meta[e], k, dt);
+    // Durante el giro la cámara no se mueve, aunque el librero ya tenga su propio encuadre.
+    if (modo === 'carga' || modo === 'cierre') Object.assign(cam, carga.vista);
+    else for (const e of ['x', 'y', 'd']) cam[e] = suave(cam[e], meta[e], k, dt);
     const quieto = calmado.matches ? 0 : 1;
     giroCam.x = suave(giroCam.x, raton.x * .45 * quieto, 3, dt); giroCam.y = suave(giroCam.y, raton.y * .28 * quieto, 3, dt);
     camara.position.set(cam.x + giroCam.x, cam.y + giroCam.y, cam.d);
@@ -832,12 +868,17 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     const conLibro = detalle && !detalle.volver, enCarga = modo !== 'biblioteca';
     const cerca = enCarga ? cam.d - 6 : conLibro ? cam.d * .55 : Math.max(30, cam.d * 1.1), lejos = enCarga ? cam.d - 3 : conLibro ? cam.d * 1.5 : Math.max(60, cam.d * 2.2);
     niebla.cerca = suave(niebla.cerca, cerca, 4, dt); niebla.lejos = suave(niebla.lejos, lejos, 4, dt);
+    if (aclara !== null) {
+      const e = limitar((reloj - aclara) / .4, 0, .92);
+      niebla.cerca = cam.d - 60; niebla.lejos = niebla.cerca + 61 / (1 - e); // empieza muy atrás para que el baúl, más cercano, aparezca junto con el mueble
+      if (e === .92) aclara = null;
+    }
     escena.fog.near = niebla.cerca; escena.fog.far = Math.max(niebla.lejos, niebla.cerca + .1);
 
     if (emblema.visible) {
       emblema.position.set(cam.x, cam.y + .5, cam.d - 9.5);
       emblema.rotation.y = calmado.matches ? 0 : reloj * .85;
-      if (!enCarga) { const e = suave(emblema.scale.x, 0, 7, dt); emblema.scale.set(e, -e, e); if (e < .0001) emblema.visible = false; }
+      if (modo === 'cierre') { const e = .0031 * (1 - limitar((reloj - carga.cierra) / CIERRE * 1.6 - .6, 0, 1) ** 2); emblema.scale.set(e, -e, e); }
     }
     repisas.visible = !enCarga;
     // Si la vista se mueve con el mouse quieto, lo que queda debajo cambia.

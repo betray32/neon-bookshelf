@@ -105,6 +105,28 @@ export function abrirJuegos({ libros, alCerrar }) {
   ventana(t('juegos'), 'descubrir', () => (juegos = panelJuegos({ libros })).el).addEventListener('close', () => { juegos.limpiar(); alCerrar(); });
 }
 
+/* ---------- Libros movidos solo en la app ---------- */
+
+/** `obtener` da [{ real, app }]: cada libro como está en casa y como se ve en la app. */
+export function abrirMovidos(obtener, { confirmar, devolver, confirmarTodos }) {
+  const lugar = (l) => [l.posicion === 'atras' && l.estante ? t('filaAtras', l.estante) : lugarDe(l), l.estante && !['', 'atras'].includes(l.posicion) && t(`posicion_${l.posicion}`).toLocaleLowerCase(idiomaActual())].filter(Boolean).join(', ');
+  const d = ventana(di('Movidos solo en la app', 'Moved in the app only'), 'media', (cerrar) => {
+    const zona = h('div', { className: 'mv-zona' });
+    const tras = (fn) => async (...a) => { await fn(...a); if (obtener().length) { pintar(); d.querySelector('.mv-lista button')?.focus(); } else cerrar(); };
+    const pintar = () => {
+      const ls = obtener(), ids = ls.map((x) => x.real.id);
+      zona.replaceChildren(...[h('p', { className: 'nota' }, di('Tu librero real sigue igual. Marca un libro cuando ya lo hayas movido en casa.', 'Your real bookcase is unchanged. Mark a book once you have moved it at home.')),
+        h('ul', { className: 'mv-lista' }, ls.map(({ real, app }) => { const [de, a] = [lugar(real), lugar(app)]; return h('li', {},
+          real.portada ? h('img', { src: urlTapa(real.portada, 220), alt: '', loading: 'lazy' }) : h('i', { style: { background: real.color } }),
+          h('div', {}, h('b', {}, real.titulo), h('span', {}, de === a ? di(`Otro lugar en ${a}`, `Another spot on ${a}`) : di(`De ${de} a ${a}`, `From ${de} to ${a}`))),
+          h('div', { className: 'mv-botones' }, h('button', { 'aria-label': di(`Devolver «${real.titulo}» a su lugar real`, `Put “${real.titulo}” back in its real place`), onclick: tras(() => devolver([real.id])) }, di('Devolver', 'Put back')), h('button', { 'aria-label': di(`Ya moví «${real.titulo}»`, `I moved “${real.titulo}”`), onclick: tras(() => confirmar([real.id])) }, di('Ya lo moví', 'I moved it')))); })),
+        ls.length > 1 && h('div', { className: 'pie' }, h('button', { onclick: tras(() => devolver(ids)) }, di('Devolver todos', 'Put all back')), h('button', { className: 'primario', onclick: tras(confirmarTodos) }, di('Ya los moví todos', 'I moved them all')))].filter(Boolean));
+    };
+    pintar();
+    return zona;
+  });
+}
+
 /* ---------- Atajos ---------- */
 
 export function abrirAtajos() {
