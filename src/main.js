@@ -2,12 +2,14 @@ import '@fontsource-variable/archivo/wdth.css';
 import './estilos.css';
 import './clasico.css';
 import { vestirApp } from './apariencia.js';
+import { SECCIONES, accionDe, conTecla } from './atajos.js';
+import { abrirMenu } from './menu.js';
 import { preguntar } from './preguntar.js';
 import { h, segmento, ventanaDeArriba } from './dom.js';
 import { crearEscena, NEONES, NIVELES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
 import { icono } from './iconos.js';
-import { motivoDe, AGRUPACIONES, agrupar, buscar, cambiarRepisa, fusionar, moverLibro, porAutor, semilla } from './inventario.js';
+import { ESTADOS, FUERA, motivoDe, AGRUPACIONES, agrupar, buscar, cambiarRepisa, fusionar, moverLibro, porAutor, semilla } from './inventario.js';
 import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
 import { panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
@@ -15,7 +17,7 @@ import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
 import { radio } from './radio.js';
 import { radioFlotante } from './reproductor.js';
-import { enlazar, abrirAjustes, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
+import { enlazar, abrirAjustes, abrirAtajos, abrirAutores, abrirClima, abrirDescubrir, abrirGastos, abrirJuegos, abrirLista, abrirNoticias } from './ventanas.js';
 import { abrirCofre } from './cofre.js';
 import { flechaArriba, volverArriba } from './arriba.js';
 import { di, elegirIdioma, idiomaActual, idiomaInicial, lugarDe, t } from './textos.js';
@@ -205,13 +207,13 @@ function pintarBarra() {
         AGRUPACIONES.map((a) => h('option', { value: a, selected: a === estado.por }, t(`grupo_${a}`))))),
     h('nav', {},
       h('div', { className: 'grupo' }, [['lista', () => abrirLista(() => visibles, abrir)], ['gastos', () => abrirGastos(estado.libros)], ['ajustes', ajustes]].map(([k, onclick]) =>
-        h('button', { 'aria-label': t(k), title: t(k), onclick: () => onclick() }, icono(k), h('span', {}, t(k))))),
-      h('button', { className: 'primario', 'aria-label': t('agregar'), onclick: () => agregar() }, icono('agregar'), h('span', {}, t('agregar')))));
+        h('button', { 'data-foco': k, 'aria-label': t(k), title: conTecla(k, t(k)), onclick: () => onclick() }, icono(k), h('span', {}, t(k))))),
+      h('button', { className: 'primario', 'aria-label': t('agregar'), title: conTecla('agregar', t('agregar')), onclick: () => agregar() }, icono('agregar'), h('span', {}, t('agregar')))));
   muelle.setAttribute('aria-label', t('secciones'));
-  muelle.replaceChildren(...['estar', 'descubrir', 'autores', 'noticias', 'clima', 'juegos'].map((s) => h('button', { 'data-foco': s, onclick: () => seccion(s) }, icono(s), t(s))),
-    h('button', { 'data-foco': 'radio', className: radio.encendida ? 'al-aire' : '', onclick: () => radioApp.abrir() }, icono('radio'), t('radio')));
+  muelle.replaceChildren(...SECCIONES.slice(0, -1).map((s) => h('button', { 'data-foco': s, title: conTecla(s, t(s)), onclick: () => seccion(s) }, icono(s), t(s))),
+    h('button', { 'data-foco': 'radio', title: conTecla('radio', t('radio')), className: radio.encendida ? 'al-aire' : '', onclick: () => radioApp.abrir() }, icono('radio'), t('radio')));
   controles.replaceChildren(
-    h('button', { onclick: () => escena?.inicio() }, t('inicio')),
+    h('button', { title: conTecla('inicio', t('inicio')), onclick: () => escena?.inicio() }, t('inicio')),
     h('button', { className: 'icono', 'aria-label': t('menos'), title: t('menos'), onclick: () => escena?.acercar(1.25) }, icono('menos')),
     h('button', { className: 'icono', 'aria-label': t('mas'), title: t('mas'), onclick: () => escena?.acercar(.8) }, icono('agregar')));
 }
@@ -498,22 +500,100 @@ async function agregar(datos = {}) {
   editar({ id: crypto.randomUUID(), titulo: '', ...datos, ...(datos.titulo ? completar(datos) : {}) }, true);
 }
 
+/* ---------- Acciones: las comparten los atajos y el menú del botón derecho ---------- */
+
+const irABuscar = () => { if (!panel.hidden) cerrarPanel(); buscador.focus(); buscador.select(); };
+const ACCIONES = {
+  agregar: () => agregar(), buscar: irABuscar, lista: () => abrirLista(() => visibles, abrir), gastos: () => abrirGastos(estado.libros), ajustes, atajos: () => abrirAtajos(),
+  baul: () => mirarBaul(), musica: () => radio.alternar(), inicio: () => escena?.inicio(), acercar: () => escena?.acercar(.8), alejar: () => escena?.acercar(1.25),
+  portadas: () => verComo('portadas'), lomos: () => verComo('lomos'), organizar: () => { if (!estado.organizando) organizar(); },
+  editar: () => editar(estado.libros.find((l) => l.id === estado.abierto)), autor: () => verAutor(estado.libros.find((l) => l.id === estado.abierto)),
+  radio: () => radioApp.abrir(), ...Object.fromEntries(SECCIONES.slice(0, -1).map((s) => [s, () => seccion(s)])),
+};
+const verAutor = (l) => { if (l?.autor) seccion('autores', l.autor); };
+function verComo(vista) { if (estado.organizando) cerrarPanel(); cambiarVista(vista); }
+function agruparPor(por) { estado.por = por; localStorage.setItem(`agrupar-${estado.vista}`, por); pintarBarra(); ordenar(); }
+/** Cambia un dato desde el menú y ofrece volver atrás. */
+async function marcar(l, parche, dice) {
+  const antes = Object.fromEntries(Object.keys(parche).map((k) => [k, l[k]]));
+  if (await cambiarLibro(l.id, parche)) avisar(`${l.titulo}: ${dice}`, { nombre: t('deshacer'), hacer: () => cambiarLibro(l.id, antes) });
+}
+
+/* ---------- Botón derecho ---------- */
+
+function menuDeLibro(l) {
+  const abierto = estado.abierto === l.id, repisas = agrupar(estado.libros.filter((x) => x.estante), 'estante', idiomaActual()).map((g) => g.clave);
+  const ir = (estante, fuera) => () => reubicar(l.id, (ls) => cambiarRepisa(ls, l.id, estante, fuera));
+  return { titulo: l.titulo, detalle: [l.autor, lugarDe(l)].filter(Boolean).join(', '), items: [
+    abierto ? { texto: di('Cerrar la ficha', 'Close details'), icono: 'cerrar', tecla: 'Esc', hacer: cerrarPanel } : { texto: di('Ver la ficha', 'See details'), icono: 'ficha', hacer: () => abrir(l.id) },
+    { texto: di('Editar', 'Edit'), icono: 'editar', tecla: abierto && 'E', hacer: async () => { if (!abierto) await abrir(l.id); if (estado.abierto === l.id) editar(estado.libros.find((x) => x.id === l.id)); } },
+    '-',
+    { texto: t('estado'), icono: 'estado', sub: [...ESTADOS.slice(1), ''].map((e) => ({ texto: t(`estado_${e}`), elegido: (l.estado ?? '') === e, hacer: () => marcar(l, { estado: e }, t(`estado_${e}`)) })) },
+    { texto: di('Estrellas', 'Stars'), icono: 'estrella', sub: [5, 4, 3, 2, 1, 0].map((n) => { const dice = n ? t('estrella', n) : t('sinEstrellas'); return { texto: dice, elegido: (l.estrellas || 0) === n, hacer: () => marcar(l, { estrellas: n }, dice) }; }) },
+    repisas.length > 0 && { texto: di('Mover a', 'Move to'), icono: 'organizar', sub: repisas.map((r) => ({ texto: r, elegido: l.estante === r, hacer: l.estante === r ? null : ir(r) })) },
+    { texto: di('Sacar del librero', 'Take off the shelf'), icono: 'baul', sub: FUERA.map((f) => ({ texto: f ? t(`fuera_${f}`) : di('Por decidir', 'Undecided'), elegido: !l.estante && (l.fuera ?? '') === f, hacer: !l.estante && (l.fuera ?? '') === f ? null : ir('', f) })) },
+    '-',
+    l.autor && { texto: di('Ver al autor', 'See the author'), icono: 'autores', tecla: abierto && 'A', hacer: () => verAutor(l) },
+    l.autor && { texto: di('Todos sus libros', 'All their books'), icono: 'buscar', hacer: async () => { if (!panel.hidden) await cerrarPanel(); buscador.value = estado.q = l.autor; ordenar(); escena?.inicio(); } },
+  ] };
+}
+function menuGeneral({ clave, baul }) {
+  const deAtras = clave != null && detras.has(clave);
+  return { nombre: di('Opciones del librero', 'Bookcase options'), items: [
+    clave != null && { texto: deAtras ? di('Volver a la fila de adelante', 'Back to the front row') : di('Ver los de atrás', 'See the ones behind'), icono: 'lomos', hacer: () => { if (!detras.delete(clave)) detras.add(clave); ordenar(null, true); } },
+    baul && { texto: di('Abrir el baúl', 'Open the trunk'), icono: 'baul', tecla: 'B', hacer: ACCIONES.baul },
+    (clave != null || baul) && '-',
+    { texto: t('agregar'), icono: 'agregar', tecla: 'N', hacer: ACCIONES.agregar },
+    { texto: di('Buscar', 'Search'), icono: 'buscar', tecla: '/', hacer: ACCIONES.buscar },
+    '-',
+    { texto: di('Ver como', 'View as'), icono: estado.organizando ? 'organizar' : estado.vista, sub: [...Object.keys(VISTAS), 'organizar'].map((v, i) => ({ texto: t(`vista_${v}`), tecla: String(i + 1), elegido: estado.organizando ? v === 'organizar' : v === estado.vista, hacer: ACCIONES[v] })) },
+    !estado.organizando && { texto: t('agrupar'), icono: 'portadas', sub: AGRUPACIONES.map((a) => ({ texto: t(`grupo_${a}`), elegido: a === estado.por, hacer: () => agruparPor(a) })) },
+    { texto: di('Ir a', 'Go to'), icono: 'descubrir', sub: [...SECCIONES.map((s, i) => ({ texto: t(s), icono: s, tecla: `Alt ${i + 1}`, hacer: ACCIONES[s] })), '-', { texto: t('lista'), icono: 'lista', tecla: 'L', hacer: ACCIONES.lista }, { texto: t('gastos'), icono: 'gastos', tecla: 'G', hacer: ACCIONES.gastos }, !baul && { texto: di('El baúl', 'The trunk'), icono: 'baul', tecla: 'B', hacer: ACCIONES.baul }] },
+    { texto: t('inicio'), icono: 'mueble', tecla: '0', hacer: ACCIONES.inicio },
+    '-',
+    { texto: radio.encendida ? di('Pausar la radio', 'Pause the radio') : di('Encender la radio', 'Play the radio'), icono: 'radio', tecla: 'P', hacer: ACCIONES.musica },
+    { texto: t('ajustes'), icono: 'ajustes', tecla: ',', hacer: ACCIONES.ajustes },
+    { texto: di('Atajos de teclado', 'Keyboard shortcuts'), icono: 'teclado', tecla: '?', hacer: ACCIONES.atajos },
+  ] };
+}
+/** Sobre un campo de texto: cortar, copiar y pegar. */
+function menuDeTexto(campo) {
+  const hay = campo.selectionStart !== campo.selectionEnd, editar = (accion) => () => { campo.focus({ preventScroll: true }); api.editarTexto?.(accion); };
+  return { nombre: di('Editar texto', 'Edit text'), items: [
+    { texto: di('Cortar', 'Cut'), tecla: 'Ctrl X', inactivo: !hay || campo.readOnly, hacer: editar('cut') }, { texto: di('Copiar', 'Copy'), tecla: 'Ctrl C', inactivo: !hay, hacer: editar('copy') },
+    { texto: di('Pegar', 'Paste'), tecla: 'Ctrl V', inactivo: campo.readOnly, hacer: editar('paste') }, '-', { texto: di('Seleccionar todo', 'Select all'), tecla: 'Ctrl A', inactivo: !campo.value, hacer: editar('selectAll') },
+  ] };
+}
+addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!listo) return;
+  // Con la tecla Menú no hay puntero: el menú sale junto a lo que tiene el foco.
+  const r = e.button === 2 ? null : e.target.getBoundingClientRect?.(), x = r ? r.left + Math.min(24, r.width / 2) : e.clientX, y = r ? r.top + Math.min(24, r.height / 2) : e.clientY;
+  etiqueta.classList.remove('visible');
+  const campo = e.target.closest?.('textarea, input:not([type=color], [type=range], [type=checkbox], [type=date], [type=number])');
+  if (campo) { campo.focus({ preventScroll: true }); ocultarSugerencias(); abrirMenu(x, y, menuDeTexto(campo)); return; }
+  if (document.querySelector('dialog[open]') || escena?.soltar()) return;
+  if (estado.editando) { abrirMenu(x, y, { nombre: di('Opciones del formulario', 'Form options'), items: [{ texto: di('Cerrar sin guardar', 'Close without saving'), icono: 'cerrar', tecla: 'Esc', hacer: () => edicion?.cancelar() }] }); return; }
+  const enEscena = !!e.target.closest?.('#escena'), que = enEscena && escena ? escena.que(x, y) : {};
+  const l = !estado.organizando && estado.libros.find((b) => b.id === (estado.abierto && (enEscena || e.target.closest?.('.panel')) ? estado.abierto : que.id));
+  abrirMenu(x, y, l ? menuDeLibro(l) : menuGeneral(que));
+});
+
 /* ---------- Teclado ---------- */
 
 addEventListener('keydown', (e) => {
   if (!listo) { escena?.saltar(); return; }
-  if (document.querySelector('dialog[open], .m-lista:popover-open')) return;
+  if (document.querySelector('dialog[open], .m-lista:popover-open, .menu-capa')) return;
   if (e.key === 'Escape' && e.target.closest?.('select')) return; // Escape cierra primero la lista, no lo que hay detrás
   if (e.key === 'Escape' && escena?.soltar()) return;
   if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); if (estado.editando) edicion.cancelar(); else cerrarPanel(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); buscador.focus(); buscador.select(); return; }
-  if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const enCampo = e.target.closest?.('input, textarea, select');
+  const conCtrl = e.ctrlKey || e.metaKey, accion = !estado.editando && accionDe(e, !!estado.abierto);
+  if (enCampo ? !(conCtrl && accion) : conCtrl && !accion) return;
+  if (accion && (!e.repeat || ['acercar', 'alejar'].includes(accion))) { e.preventDefault(); ACCIONES[accion](); return; }
+  if (e.altKey) return;
   const flechas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (flechas && estado.abierto) { if (!e.target.closest('[role=radiogroup]')) pasarLibro(flechas[0] || -flechas[1]); } else if (flechas) escena?.desplazar(flechas[0] * 1.6, flechas[1] * 1.6);
-  else if (e.key === '+' || e.key === '=') escena?.acercar(.8);
-  else if (e.key === '-') escena?.acercar(1.25);
-  else if (e.key === '0') escena?.inicio();
-  else if (e.key === '/') { e.preventDefault(); buscador.focus(); }
 });
 // La rueda sobre la ficha la desplaza; no debe agrandar la página.
 addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
@@ -539,7 +619,7 @@ async function iniciar() {
       alBaul: (si) => { abreBaul.hidden = !si; ayuda.classList.toggle('con-baul', si); },
       alSobreBaul: (si, x, y) => { etiqueta.classList.toggle('visible', !!si); if (!si) return; etiqueta.replaceChildren(h('b', {}, di('Fuera del librero', 'Off the shelf')), ...(enElBaul.length ? enElBaul.map((g) => h('span', {}, `${nombreEnBaul(g.clave)}: ${g.libros.length}`)) : [h('span', {}, di('Está vacío. Arrastra un libro hasta aquí.', 'It is empty. Drag a book here.'))])); etiqueta.style.transform = `translate(${Math.min(x + 18, innerWidth - 330)}px, ${Math.min(y + 20, innerHeight - 60 - 24 * (enElBaul.length + 2))}px)`; },
       alElegir: (id, paso) => { if (paso) pasarLibro(paso); else if (!estado.editando && !estado.organizando) abrir(id); },
-      alCerrar: () => { if (!estado.organizando) cerrarPanel(); },
+      alCerrar: cerrarPanel, ocupado: () => !panel.hidden,
       alSoltar: (id, destino) => destino.baul ? irAlBaul(id) : reubicar(id, (ls) => moverLibro(ls, id, destino)),
       alVoltear: (clave) => { if (!detras.delete(clave)) detras.add(clave); ordenar(null, true); },
       alMover: () => { ayuda.classList.add('vista'); },

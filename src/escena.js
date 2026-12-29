@@ -48,7 +48,7 @@ function tira(x0, x1, dentro, fuera, y0, y1) {
   return plana;
 }
 
-export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, alVoltear, alBajar, alBaul, alSobreBaul, alAbrirBaul, graficos, mueble = 'neon' }) {
+export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, alSoltar, alVoltear, alBajar, alBaul, alSobreBaul, alAbrirBaul, ocupado, graficos, mueble = 'neon' }) {
   let nivel = GRAFICOS[graficos] ?? GRAFICOS.alta;
   const calmado = matchMedia('(prefers-reduced-motion: reduce)');
   const render = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -617,7 +617,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     }
     if (!a || a.movido || modo !== 'biblioteca') { if (modo === 'biblioteca') pasar(null); return; }
     enPantalla(e);
-    if (detalle) { alCerrar(); return; }
+    if (detalle || ocupado?.()) { alCerrar(); return; } // con un panel abierto, un clic en el librero lo cierra
     const id = apuntar();
     if (id) { alElegir(id); return; }
     const m = apuntarPestana();
@@ -930,6 +930,12 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     desplazar: (x, y) => { meta.x += x; meta.y += y; acotar(); },
     panel: (px) => { anchoPanel = px; },
     info: () => ({ ...render.info.render, texturas: render.info.memory.textures, cam: { ...cam }, filas }),
+    /** Qué hay en un punto de la pantalla: un libro, la pestaña de una repisa, el baúl o nada. */
+    que: (x, y) => {
+      enPantalla({ clientX: x, clientY: y });
+      const id = apuntar(), pestana = !id && apuntarPestana();
+      return { id, clave: pestana ? pestana.userData.clave : null, baul: !id && !pestana && !!apuntarBaul() };
+    },
     /** Pestañas de fila en pantalla (para pruebas). */
     pestanas: () => pestanas.map((m) => { const p = m.position.clone().project(camara); return { clave: m.userData.clave, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }),
     /** Posición en pantalla de un libro (para pruebas). */

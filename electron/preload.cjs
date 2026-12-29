@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('biblioteca', {
   lugarPorConexion: () => ipcRenderer.invoke('clima:conexion'),
   buscarLibros: (q, opciones) => ipcRenderer.invoke('libros:buscar', q, opciones),
   buscarRadios: (q) => ipcRenderer.invoke('radios:buscar', q),
+  editarTexto: (accion) => ipcRenderer.invoke('texto:editar', accion),
   permitirCamara: () => ipcRenderer.invoke('camara:permitir'),
   carpeta: () => ipcRenderer.invoke('carpeta:actual'),
   abrirCarpeta: () => ipcRenderer.invoke('carpeta:abrir'),

@@ -13,7 +13,9 @@
 - **Organize** starting from your bookcase as it is now. Every other order (author, category, period, color) is a simulation, and adopting one asks you twice.
 - **Set aside** books that are for sale, in rotation, lent out or to give away.
 - **Choose a bookcase** in Settings: neon, or white with glass doors.
-- **Choose a look** in Settings: modern, or the classic glossy blue.
+- **Choose a look** in Settings: the classic satin blue, or a modern one.
+- **Right-click** a book to open it, edit it, rate it or move it to another shelf. Right-click elsewhere to search, change the view or jump to a section.
+- **Use the keyboard** for almost everything. Press `?` to see every shortcut.
 - **Keep books you are lending, selling or giving away in a trunk** at the foot of the bookcase. Open it to see them full screen.
 - **Read** when each book was written, what the author was doing then, and who they were.
 - **Track** stars, likes, notes, purchase dates and prices, with spending by month and category.

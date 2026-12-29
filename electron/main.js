@@ -112,6 +112,8 @@ responder('libros:buscar', buscarLibros);
 responder('radios:buscar', buscarRadios);
 // La cámara solo se pide al tocar «Leer código»; la imagen no sale del computador.
 responder('camara:permitir', async () => ({ si: process.platform !== 'darwin' || await systemPreferences.askForMediaAccess('camera') }));
+// Cortar, copiar y pegar desde el menú del botón derecho, sobre el campo que tiene el foco.
+responder('texto:editar', async (accion) => { if (['cut', 'copy', 'paste', 'selectAll'].includes(accion)) ventana?.webContents[accion](); return {}; });
 responder('carpeta:actual', async () => ({ carpeta }));
 responder('carpeta:abrir', async () => ({ error: await shell.openPath(carpeta) ? 'archivo' : undefined }));
 responder('carpeta:elegir', async () => {

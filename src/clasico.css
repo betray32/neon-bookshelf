@@ -46,8 +46,6 @@
 :where(.clasico) .d-epoca { border-left: 1px solid rgb(150 188 255 / .16); }
 :where(.clasico) .d-epoca:nth-child(odd) { background: #0a1839; }
 :where(.clasico) .d-tapa { background: rgb(20 44 96 / .72); }
-:where(.clasico) .muelle { left: 22px; border-radius: 20px; box-shadow: var(--filo), 0 14px 40px rgb(0 0 0 / .4); }
-:where(.clasico) .muelle button { border-radius: 15px; border-color: transparent; }
 :where(.clasico) .n-nota { border-top: 1px solid rgb(150 188 255 / .16); }
 :where(.clasico) .n-nota:hover { background: #0a1839; }
 :where(.clasico) .n-nota img { background: rgb(20 44 96 / .72); }
@@ -97,13 +95,11 @@
 :where(.clasico) .e-tocar { color: #02102a; }
 :where(.clasico) .suena .e-tocar { box-shadow: 0 0 26px rgb(79 180 255 / .6); }
 :where(.clasico) .e-opciones select { background: rgb(8 16 42 / .5); }
-@media (max-width: 1180px) { :where(.clasico) .muelle button { padding-inline: 10px; } }
 :where(.clasico) .j-paño { background: radial-gradient(circle at 50% 40%, #13615a, #0a3a3b); }
 :where(.clasico) select, :where(.clasico) input[type=checkbox] { background: rgb(2 8 28 / .42); }
 :where(.clasico) input[type=checkbox]:checked::before { border: solid #02102a; }
 :where(.clasico) .hojas::before { background: linear-gradient(90deg, #0d2250 49%, var(--hielo) 49%, var(--hielo) 51%, #0d2250 51%); }
 :where(.clasico) * { scrollbar-color: rgb(150 190 255 / .32) transparent; }
-:where(.clasico) .barra .segmento button { min-height: 42px; padding-inline: 13px; background: var(--vidrio); backdrop-filter: blur(18px) saturate(1.4); }
 :where(.clasico) .busqueda input { padding-inline: 22px; }
 :where(.clasico) .ayuda { bottom: 78px; }
 :where(.clasico) .toast { border: 1px solid var(--hielo); border-radius: 12px; background: rgb(20 44 96 / .72); box-shadow: 0 0 30px rgb(79 180 255 / .3); }
@@ -134,14 +130,7 @@
 :where(.clasico) .t-foto path { fill: rgb(2 6 22 / .62); }
 :where(.clasico) .t-esquina::before { background: rgb(2 8 28 / .35); }
 :where(.clasico) .fluida .alta-pie { background: #081330; }
-:where(.clasico) .relieve { border: 1px solid rgb(168 202 255 / .34); background: linear-gradient(rgb(70 106 178 / .7), rgb(28 50 104 / .8) 45%, rgb(20 38 84 / .84)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -2px 0 rgb(2 8 28 / .4), 0 2px 0 rgb(4 12 36 / .9), 0 6px 16px rgb(2 6 22 / .5); color: #f4f8ff; font-weight: 600; text-shadow: 0 1px 2px rgb(2 8 28 / .6); backdrop-filter: blur(18px) saturate(1.4); transition: translate .12s, box-shadow .12s, filter .16s; }
-:where(.clasico) .relieve:hover { border-color: rgb(150 205 255 / .75); background: linear-gradient(rgb(112 158 240 / .72), rgb(38 68 138 / .84) 55%, rgb(26 50 108 / .88)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -2px 0 rgb(2 8 28 / .4), 0 2px 0 rgb(4 12 36 / .9), 0 0 20px rgb(79 180 255 / .4); }
-:where(.clasico) .relieve:active { translate: 0 2px; box-shadow: inset 0 2px 5px rgb(2 8 28 / .6), 0 0 0 rgb(4 12 36 / .9); }
 :where(.clasico) .barra nav { justify-content: flex-end; gap: 7px; }
-:where(.clasico) .barra nav .primario { margin-left: 4px; background: linear-gradient(#8fd2ff, #4fb4ff 50%, #3a9cea); box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 2px 0 #17609c, 0 0 22px rgb(79 180 255 / .4); }
-:where(.clasico) .barra nav .primario:hover { background: linear-gradient(#b4e2ff, #7cc8ff 50%, #58b1f5); }
-:where(.clasico) .barra nav .primario:active { translate: 0 2px; box-shadow: inset 0 2px 4px rgb(2 40 80 / .5); }
-:where(.clasico) .fluida .relieve { background: linear-gradient(#3b5a99, #1c3268 55%, #152857); }
 :where(.clasico) .barra { background: linear-gradient(rgb(2 6 23 / .94), rgb(2 6 23 / .8) 58%, transparent); }
 :where(.clasico) .con-claro .barra { background: linear-gradient(rgb(2 6 23 / .96), rgb(2 6 23 / .86) 62%, transparent); }
 :where(.clasico) .con-claro { --vidrio: rgb(9 20 50 / .86); }
@@ -157,21 +146,38 @@
 :where(.clasico) .segmento, :where(.clasico) .barra .segmento { padding: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
 :where(.clasico) .segmento button { min-height: 40px; padding-block: 6px; background: var(--capa); color: inherit; }
 :where(.clasico) .segmento button:hover { background: var(--encima); }
-:where(.clasico) .barra .segmento button { min-height: 42px; padding-inline: 13px; border-radius: 12px; background: var(--vidrio); }
-:where(.clasico) .segmento button[aria-pressed=true], :where(.clasico) .barra .segmento button[aria-pressed=true] { border-color: var(--hielo); background: var(--elegido); color: inherit; font-weight: 650; box-shadow: inset 0 0 16px rgb(79 180 255 / .35); }
+:where(.clasico) .barra .segmento button { min-height: 42px; padding-inline: 14px; border-radius: 12px; }
+:where(.clasico) .segmento button[aria-pressed=true] { border-color: var(--hielo); background: var(--elegido); color: inherit; font-weight: 650; box-shadow: inset 0 0 16px rgb(79 180 255 / .35); }
 :where(.clasico) .d-pestanas .segmento { width: auto; } :where(.clasico) .d-pestanas .segmento button { padding-inline: 8px; }
 :where(.clasico) .barra .grupo { gap: 7px; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
-:where(.clasico) .barra .grupo button { width: auto; min-height: 42px; padding: 6px 16px; border: 1px solid rgb(168 202 255 / .34); border-radius: 12px; background: linear-gradient(rgb(70 106 178 / .7), rgb(28 50 104 / .8) 45%, rgb(20 38 84 / .84)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -2px 0 rgb(2 8 28 / .4), 0 2px 0 rgb(4 12 36 / .9), 0 6px 16px rgb(2 6 22 / .5); font-weight: 600; }
-:where(.clasico) .barra .grupo button:hover { border-color: rgb(150 205 255 / .75); background: linear-gradient(rgb(112 158 240 / .72), rgb(38 68 138 / .84) 55%, rgb(26 50 108 / .88)); }
 :where(.clasico) .barra .grupo span { display: inline; }
-:where(.clasico) :is(.barra .grupo, .barra .segmento, .muelle, .busqueda) .ico { display: none; }
 :where(.clasico) .barra nav .primario { min-height: 42px; padding: 6px 16px; border-radius: 12px; } :where(.clasico) .barra nav .primario .ico { display: none; }
 :where(.clasico) .busqueda input { border-color: var(--linea); box-shadow: none; } :where(.clasico) .controles button { box-shadow: none; }
-:where(.clasico) .muelle { translate: none; } :where(.clasico) .muelle button { display: block; min-width: 0; min-height: 40px; padding: 6px 16px; font-size: inherit; line-height: inherit; }
 :where(.clasico) .j-minas button { margin: 0; } :where(.clasico) .pro .j-minas button { margin: 1px; } :where(.clasico) .pro .j-paño { border-radius: 20px; }
-@media (max-width: 1240px) { :where(.clasico) .barra .grupo button { padding-inline: 7px; } }
-@media (max-width: 1180px) { :where(.clasico) .muelle button { padding-inline: 10px; } }
 @media (max-width: 1100px) { :where(.clasico) .barra nav .primario { width: 40px; padding: 0; } :where(.clasico) .barra nav .primario .ico { display: block; } }
 @media (max-width: 1020px) { :where(.clasico) .barra .segmento button { padding-inline: 8px; } }
 :where(.clasico) .j-acciones [data-foco=pista] { background: #14467c; border-color: #2f7fc6; }
-:where(.clasico) .mini:not(.en-barra) { bottom: 78px; }
+
+/* Una sola familia de botones sobre el librero: vidrio azul satinado, con un filo de luz arriba. El elegido se enciende como el neón. */
+:root:where(.clasico) { --boton: linear-gradient(rgb(62 98 170 / .62), rgb(27 50 104 / .74)); --boton-encima: linear-gradient(rgb(88 134 218 / .72), rgb(38 70 142 / .82)); --boton-borde: rgb(150 190 255 / .26); --boton-luz: inset 0 1px 0 rgb(255 255 255 / .2), 0 4px 14px rgb(2 6 22 / .42); --boton-elegido: linear-gradient(rgb(62 152 232 / .62), rgb(27 90 168 / .72)); --boton-encendido: inset 0 1px 0 rgb(255 255 255 / .32), 0 0 18px rgb(79 180 255 / .42); }
+:where(.clasico) .fluida { --boton: linear-gradient(#2c4880, #1a3064); --boton-encima: linear-gradient(#3c60a8, #24427f); --boton-elegido: linear-gradient(#2d72b4, #1c5490); }
+:where(.clasico) :is(.relieve, .barra .grupo button, .barra .segmento button, .barra .orden select, .controles button) { border: 1px solid var(--boton-borde); background: var(--boton); box-shadow: var(--boton-luz); color: #f2f7ff; font-weight: 580; backdrop-filter: blur(14px) saturate(1.3); }
+:where(.clasico) :is(.relieve, .barra .grupo button, .barra .segmento button, .barra .orden select, .controles button):hover { border-color: rgb(160 208 255 / .6); background: var(--boton-encima); }
+:where(.clasico) .barra .segmento button[aria-pressed=true] { border-color: #7cc8ff; background: var(--boton-elegido); color: #fff; font-weight: 660; box-shadow: var(--boton-encendido); }
+:where(.clasico) .barra .grupo button { width: auto; min-height: 42px; padding: 6px 14px; border-radius: 12px; }
+:where(.clasico) .barra nav .primario { margin-left: 4px; border: 1px solid #a5dcff; background: linear-gradient(#86cfff, #45a9f6); box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 4px 18px rgb(79 180 255 / .38); } :where(.clasico) .barra nav .primario:hover { background: linear-gradient(#a9deff, #66bcff); }
+:where(.clasico) :is(.barra .grupo, .barra .segmento, .busqueda) .ico { display: none; }
+/* La barra de abajo: bandeja al centro, cada sección con su ícono al lado. */
+:where(.clasico) .muelle { gap: 3px; padding: 5px; border-color: var(--boton-borde); border-radius: 18px; background: linear-gradient(rgb(24 44 96 / .78), rgb(9 19 50 / .86)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 14px 40px rgb(0 0 0 / .5); }
+:where(.clasico) .muelle button { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 14px 6px 11px; border: 1px solid transparent; border-radius: 13px; color: #dfeaff; font-size: 1rem; font-weight: 540; } :where(.clasico) .muelle .ico { width: 19px; height: 19px; color: #8fc9ff; }
+:where(.clasico) .muelle button:hover { border-color: var(--boton-borde); background: var(--boton-encima); color: #fff; box-shadow: var(--boton-luz); } :where(.clasico) .muelle button:hover .ico { translate: none; color: #fff; }
+:where(.clasico) .muelle .al-aire { border-color: #7cc8ff; background: var(--boton-elegido); color: #fff; box-shadow: var(--boton-encendido); }
+:where(.clasico) .fluida :is(.muelle, .barra button, .controles button, .relieve) { backdrop-filter: none; }
+@media (max-width: 1240px) { :where(.clasico) .barra .grupo button { padding-inline: 9px; } }
+@media (max-width: 1420px) { :where(.clasico) .muelle button { padding-inline: 11px; } :where(.clasico) .muelle .ico { display: none; } }
+@media (max-width: 980px) { :where(.clasico) .muelle { gap: 0; } :where(.clasico) .muelle button { padding-inline: 7px; } }
+:where(.clasico) .fluida .muelle { background: linear-gradient(#1a3064, #0c1a40); }
+@media (max-width: 1480px) { :where(.clasico) .mini:not(.en-barra) { bottom: 82px; } }
+:where(.clasico) .ayuda { white-space: nowrap; }
+/* Ventana angosta: los controles suben para no toparse con la barra de abajo. */
+@media (max-width: 1060px) { :where(.clasico) .controles { bottom: 82px; } :where(.clasico) .arriba { bottom: 134px; } :where(.clasico) .barra { gap: 9px; padding-inline: 16px; } :where(.clasico) .barra nav, :where(.clasico) .barra .grupo, :where(.clasico) .barra .segmento { gap: 4px; } :where(.clasico) .barra .grupo button { padding-inline: 7px; } :where(.clasico) .ayuda { left: 16px; translate: none; } }

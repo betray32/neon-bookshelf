@@ -1,5 +1,6 @@
 import { LISTA_MONEDAS, conservarFoco, equis, formatoMoneda, h, moneda, segmento, urlTapa } from './dom.js';
 import { apariencia, vestirApp } from './apariencia.js';
+import { mapaAtajos } from './atajos.js';
 import { panelClima } from './clima.js';
 import { icono } from './iconos.js';
 import { aCSV, aniosDeCompra, gastos } from './inventario.js';
@@ -104,13 +105,21 @@ export function abrirJuegos({ libros, alCerrar }) {
   ventana(t('juegos'), 'descubrir', () => (juegos = panelJuegos({ libros })).el).addEventListener('close', () => { juegos.limpiar(); alCerrar(); });
 }
 
+/* ---------- Atajos ---------- */
+
+export function abrirAtajos() {
+  const teclas = (k) => k.flatMap((juntas, i) => [i > 0 && ' ', h('span', { className: 'at-juntas' }, juntas.map((x) => h('kbd', {}, x)))]);
+  ventana(di('Atajos de teclado', 'Keyboard shortcuts'), 'atajos', () => h('div', { className: 'at-mapa' }, mapaAtajos().map(([titulo, filas]) =>
+    h('section', {}, h('h3', {}, titulo), h('dl', {}, filas.map(([k, hace]) => h('div', {}, h('dt', {}, hace), h('dd', {}, teclas(k)))))))));
+}
+
 /* ---------- Ajustes ---------- */
 
 export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiarGraficos, alDetectarGraficos, mueble, alCambiarMueble, alCambiarIdioma, alCambiarCarpeta }) {
   const d = ventana(t('ajustes'), 'chica', () => {
     // Se ve al instante, así que la ventana queda abierta para comparar.
     const looks = h('div');
-    const pintarLooks = () => looks.replaceChildren(segmento('apariencia', di('Apariencia', 'Look'), [['moderna', di('Moderna', 'Modern')], ['clasica', di('Clásica', 'Classic')]], apariencia(), (x) => { vestirApp(x); pintarLooks(); looks.querySelector('[aria-pressed=true]').focus(); }));
+    const pintarLooks = () => looks.replaceChildren(segmento('apariencia', di('Apariencia', 'Look'), [['clasica', di('Clásica', 'Classic')], ['moderna', di('Moderna', 'Modern')]], apariencia(), (x) => { vestirApp(x); pintarLooks(); looks.querySelector('[aria-pressed=true]').focus(); }));
     pintarLooks();
     const ruta = h('code');
     api.carpeta().then((r) => { ruta.textContent = r.carpeta ?? ''; });
@@ -120,6 +129,8 @@ export function abrirAjustes({ api, avisar, libros, niveles, graficos, alCambiar
       h('div', { className: 'campo' }, di('Librero', 'Bookcase'), segmento('mueble', di('Librero', 'Bookcase'), [['neon', di('Neón', 'Neon')], ['claro', di('Blanco', 'White')]], mueble, (m) => { alCambiarMueble(m); d.close(); }), h('p', { className: 'nota' }, di('El blanco tiene dos puertas de vidrio; se ven abiertas en Lomos. Tus libros quedan en el mismo orden.', 'The white one has two glass doors, shown open in Spines. Your books keep their order.'))),
       h('div', { className: 'campo' }, t('graficos'), segmento('graficos', t('graficos'), niveles.map((n) => [n, t(`graficos_${n}`)]), graficos, (n) => { alCambiarGraficos(n); d.close(); }), h('p', { className: 'nota' }, t('graficosTexto')),
         h('div', { className: 'pie' }, h('button', { 'data-foco': 'detectar', onclick: () => { d.close(); alDetectarGraficos(); } }, t('detectar')))),
+      h('div', { className: 'campo' }, di('Atajos de teclado', 'Keyboard shortcuts'), h('p', { className: 'nota' }, di('Casi todo se puede hacer sin el mouse. Con la tecla ? ves este mapa desde el librero.', 'Almost everything works without the mouse. Press ? in the bookcase to see this map.')),
+        h('div', { className: 'pie' }, h('button', { 'data-foco': 'atajos', onclick: () => abrirAtajos() }, icono('teclado'), di('Ver el mapa de atajos', 'See the shortcut map')))),
       h('label', { className: 'campo' }, t('moneda'), h('select', { onchange: (e) => { localStorage.setItem('moneda', e.target.value); alCambiarIdioma(); } }, LISTA_MONEDAS.map((m) => h('option', { selected: m === moneda() }, m)))),
       h('div', { className: 'campo' }, t('carpeta'), ruta, h('p', { className: 'nota' }, t('carpetaTexto')),
         h('div', { className: 'pie' },
