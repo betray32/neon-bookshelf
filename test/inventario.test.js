@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { guardar, leer } from '../electron/almacen.js';
 import { aCSV, agrupar, buscar, buscarRepetido, cambiarRepisa, contraste, gastos, holguras, leerPrecio, limpiarInventario, limpiarLibro, medidas, moverLibro } from '../src/inventario.js';
 import { anchoLibro } from '../src/cofre.js';
-import { IDEAS, anioDe, aplicarOrden, observar, proponer } from '../src/organizar.js';
+import { IDEAS, RECETAS, TONOS, anioDe, aplicarOrden, limpiarReceta, observar, proponer, tonoDe } from '../src/organizar.js';
 import { leerFeed } from '../src/rss.js';
 import { autoresEn } from '../src/fuentes.js';
 import { cielo, luna } from '../src/clima.js';
@@ -198,4 +198,21 @@ test('en el baúl los libros se achican solo lo necesario', () => {
   assert.equal(anchoLibro(1, 1500, 700), 340);
   assert.ok(anchoLibro(12, 1500, 700) > anchoLibro(40, 1500, 700));
   assert.equal(anchoLibro(500, 1500, 700), 92);
+});
+
+test('cada orden de color conserva todos los libros y respeta su secuencia', () => {
+  const colores = ['#f4f1ea', '#e3ae3c', '#c33b3b', '#7d4a9e', '#3565b8', '#3f8f5f', '#101014'];
+  const libros = Array.from({ length: 63 }, (_, i) => limpiarLibro({ id: `c${i}`, titulo: `Libro ${i}`, autor: `Autor ${i % 9}`, estante: `Nivel ${1 + i % 3}`, posicion: i > 59 ? 'atras' : '', color: colores[i * 5 % 7] }));
+  const vista = (p) => p.repisas.flatMap((r) => r.libros), propio = ['azul', 'negro', 'rojo', 'claro', 'verde', 'morado', 'amarillo'];
+  for (const id of Object.keys(RECETAS)) {
+    const p = proponer(libros, 'color', 'es', limpiarReceta({ id, orden: propio }));
+    assert.deepEqual(p.libros.map((l) => l.id).sort(), libros.map((l) => l.id).sort(), id);
+    assert.ok(p.repisas.every((r) => r.libros.length > 10), id);
+    assert.deepEqual(p.libros.filter((l) => l.posicion === 'atras').map((l) => [l.id, l.estante]), libros.filter((l) => l.posicion === 'atras').map((l) => [l.id, l.estante]));
+    const orden = id === 'propio' ? propio : RECETAS[id];
+    if (orden && id !== 'columnas') assert.deepEqual([...new Set(vista(p).map(tonoDe))], orden, id);
+    if (id === 'columnas') for (const r of p.repisas) assert.deepEqual([...new Set(r.libros.map(tonoDe))], orden);
+  }
+  assert.deepEqual(limpiarReceta({ id: 'constructor', orden: ['azul', 'azul', 'x'] }), { id: 'degradado', orden: ['azul', ...TONOS.filter((x) => x !== 'azul')] });
+  assert.deepEqual(limpiarReceta(null), { id: 'degradado', orden: null });
 });

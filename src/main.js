@@ -11,8 +11,8 @@ import { crearEscena, NEONES, NIVELES } from './escena.js';
 import { formulario, ficha } from './ficha.js';
 import { icono } from './iconos.js';
 import { ESTADOS, FUERA, motivoDe, AGRUPACIONES, agrupar, buscar, cambiarRepisa, fusionar, moverLibro, porAutor, semilla } from './inventario.js';
-import { IDEAS, aplicarOrden, observar, proponer, resumir } from './organizar.js';
-import { panelOrganizar } from './panel-organizar.js';
+import { IDEAS, RECETAS, aplicarOrden, limpiarReceta, observar, proponer, resumir, tonoDe } from './organizar.js';
+import { nombreIdea, nombreReceta, panelOrganizar } from './panel-organizar.js';
 import logoUrl from './logo.svg';
 import { buscadorDeLibros, completar } from './buscador.js';
 import { abrirEstar } from './estar.js';
@@ -400,7 +400,7 @@ function guardarMiOrden(orden) {
 }
 /** Dos preguntas antes de guardar: si el librero real ya cambió, y si se reemplaza el orden actual. En ambas, lo seguro es no tocar nada. */
 async function confirmarOrden(propuesta, idea) {
-  const fila = (ls) => ls.filter((l) => l.estante && !l.fuera && l.posicion !== 'atras').slice(0, 7).map((l) => ({ ...l, portada: '' })), nombre = t(`idea_${idea}`), n = propuesta.movidos;
+  const fila = (ls) => ls.filter((l) => l.estante && !l.fuera && l.posicion !== 'atras').slice(0, 7).map((l) => ({ ...l, portada: '' })), nombre = nombreIdea(idea, receta), n = propuesta.movidos;
   if (!await preguntar({
     clase: 'p-fila', paso: [1, 2], libros: fila(propuesta.libros), titulo: di('¿Ya moviste los libros de verdad?', 'Have you moved the real books?'),
     texto: di(`«${nombre}» es una simulación. ${n ? `Para que sea cierta, ${n === 1 ? '1 libro tiene' : `${n} libros tienen`} que cambiar de repisa en tu librero.` : 'Cambia el orden dentro de cada repisa.'}`, `“${nombre}” is a simulation. ${n ? `To make it real, ${n === 1 ? '1 book has' : `${n} books have`} to change shelves in your bookcase.` : 'It changes the order within each shelf.'}`),
@@ -438,8 +438,9 @@ function volverAOrganizar() {
   terminarRecorrido();
   pintarOrganizar();
   escena?.planoGeneral(true);
-  panel.scrollTop = 0;
-  panel.querySelector(`[data-foco="idea-${estado.idea}"]`)?.focus({ preventScroll: true });
+  const boton = panel.querySelector(`[data-foco="idea-${estado.idea}"]`);
+  boton?.focus({ preventScroll: true });
+  (panel.querySelector('.tintas') ?? boton)?.scrollIntoView({ block: 'nearest' });
 }
 function pintarRecorrido() {
   const foco = recorrido.contains(document.activeElement) && document.activeElement.dataset.foco, n = estado.propuesta.movidos;
@@ -449,6 +450,8 @@ function pintarRecorrido() {
     h('button', { 'data-foco': 'volver-organizar', title: 'Esc', onclick: volverAOrganizar }, icono('volver'), t('vista_organizar')),
     h('select', { 'data-foco': 'otra-idea', 'aria-label': t('simulaciones'), onchange: (e) => { Object.assign(estado, { idea: e.target.value, viendoReal: false }); pintarOrganizar(); } },
       ideasDeHoy().map(({ id }) => h('option', { value: id, selected: id === estado.idea }, t(`idea_${id}`)))),
+    estado.idea === 'color' && h('select', { 'data-foco': 'otra-receta', 'aria-label': di('Orden de los colores', 'Color order'), onchange: (e) => cambiarReceta({ ...receta, id: e.target.value }) },
+      Object.keys(RECETAS).map((id) => h('option', { value: id, selected: id === receta.id }, nombreReceta(id)))),
     segmento('ver', di('Qué librero ver', 'Which bookcase to see'), [['real', di('Mi librero real', 'My real bookcase')], ['simulacion', di('Simulación', 'Simulation')]], estado.viendoReal ? 'real' : 'simulacion', (v) => { estado.viendoReal = v === 'real'; ordenar(null, true); pintarRecorrido(); }),
     h('p', { role: 'status', className: n ? 'con-cinta' : '' }, t('cambian', n)),
     h('button', { className: 'icono', 'data-foco': 'salir-recorrido', 'aria-label': di('Salir de Organizar', 'Leave Organize'), title: di('Salir de Organizar', 'Leave Organize'), onclick: salirDeOrganizar }, icono('cerrar')));
@@ -464,9 +467,18 @@ function lugarSimulado(id) {
   if (va === undefined) return di('No cambia de repisa', 'Stays on its shelf');
   return estado.viendoReal ? di(`En la simulación va en ${va}`, `In the simulation it goes on ${va}`) : t('ahoraEn', casa);
 }
+/** Orden de colores elegido; se recuerda en este computador. */
+let receta = limpiarReceta((() => { try { return JSON.parse(localStorage.getItem('colores')); } catch { return null; } })());
+function cambiarReceta(nueva, retoque = false) {
+  receta = limpiarReceta(nueva);
+  localStorage.setItem('colores', JSON.stringify(receta));
+  estado.viendoReal = false;
+  pintarOrganizar(!retoque && !estado.recorriendo); // al retocar el orden propio, los libros se deslizan sin volar
+  if (retoque && !estado.recorriendo) escena?.planoGeneral(true);
+}
 function ideasDeHoy() {
   const mio = miOrden();
-  const ideas = IDEAS.map((id) => ({ id, p: proponer(estado.libros, id, idiomaActual()) })).filter(({ id, p }) => p && !(id === 'reunir' && !p.movidos));
+  const ideas = IDEAS.map((id) => ({ id, p: proponer(estado.libros, id, idiomaActual(), receta) })).filter(({ id, p }) => p && !(id === 'reunir' && !p.movidos));
   if (mio) {
     const orden = aplicarOrden(estado.libros, mio.lugares.map(([id, estante, posicion]) => ({ id, estante, posicion })));
     if (huella(orden) !== huella(estado.libros)) ideas.unshift({ id: 'mio', p: resumir(estado.libros, orden, null, idiomaActual()) });
@@ -500,10 +512,11 @@ function pintarOrganizar(vuelo) {
         pintarOrganizar();
       }
     },
+    colores: { receta, cambiar: cambiarReceta, cuantos: Object.fromEntries([...Map.groupBy(estado.libros.filter((l) => l.posicion !== 'atras' && !l.fuera), tonoDe)].map(([x, ls]) => [x, ls.length])) },
     recorrer, cerrar: cerrarPanel,
   }));
   ordenar(vuelo ? { figura: estado.idea, temaDe: estado.propuesta?.temaDe } : null);
-  if (vuelo) { escena?.planoGeneral(true); panel.querySelector(`[data-foco="idea-${estado.idea}"]`)?.scrollIntoView({ block: 'nearest' }); }
+  if (vuelo) { escena?.planoGeneral(true); (estado.idea === 'color' && panel.querySelector('.tintas') || panel.querySelector(`[data-foco="idea-${estado.idea}"]`))?.scrollIntoView({ block: 'nearest' }); }
 }
 
 function pintarFicha(l) {

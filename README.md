@@ -10,7 +10,7 @@
 - **Find** a title, author or topic while typing, even with a typo or a missing accent.
 - **Group** by shelf, category, author, reading status or rating, as spines or as front covers.
 - **Rearrange** by dragging a book to another place, pile or shelf. Books hidden behind others get their own back row. Moves stay in the app until you say you made them at home, and you can switch between your real bookcase and your changes.
-- **Organize** starting from your bookcase as it is now. Every other order (author, category, period, color) is a simulation you can walk through up close and compare with your real bookcase, and adopting one asks you twice.
+- **Organize** starting from your bookcase as it is now. Every other order (author, category, period, color) is a simulation you can walk through up close and compare with your real bookcase, and adopting one asks you twice. By color comes in six arrangements, such as rainbow or columns, plus one where you choose the sequence.
 - **Set aside** books that are for sale, in rotation, lent out or to give away.
 - **Choose a bookcase** in Settings: neon, or white with glass doors.
 - **Choose a look** in Settings: the classic satin blue, or a modern one.

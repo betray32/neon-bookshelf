@@ -29,7 +29,35 @@ function tono({ color }) {
   const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
   return h < 18 || h >= 335 ? ['rojo', (h + 25) % 360] : h < 68 ? ['amarillo', h] : h < 170 ? ['verde', h] : h < 255 ? ['azul', h] : ['morado', h];
 }
-const TONOS = ['claro', 'amarillo', 'rojo', 'morado', 'azul', 'verde', 'negro'];
+export const TONOS = ['claro', 'amarillo', 'rojo', 'morado', 'azul', 'verde', 'negro'];
+export const tonoDe = (l) => tono(l)[0];
+/** Claridad con que se percibe un color, de 0 a 1. */
+const claridad = ({ color }) => [.299, .587, .114].reduce((s, peso, i) => s + peso * parseInt(color.slice(1 + i * 2, 3 + i * 2), 16) / 255, 0);
+const franja = (l) => { const c = claridad(l); return c < .3 ? 'negro' : c < .62 ? 'medio' : 'claro'; };
+/** Órdenes de color sugeridos. `propio` usa la secuencia que elige la persona. */
+export const RECETAS = {
+  degradado: TONOS,
+  arcoiris: ['rojo', 'amarillo', 'verde', 'azul', 'morado', 'claro', 'negro'],
+  calidos: ['amarillo', 'rojo', 'claro', 'verde', 'azul', 'morado', 'negro'],
+  columnas: ['rojo', 'amarillo', 'verde', 'azul', 'morado', 'negro', 'claro'],
+  noche: null, contraste: null, propio: null,
+};
+/** Una receta guardada puede venir incompleta: se completa con los tonos que falten. */
+export function limpiarReceta(r) {
+  const orden = [...new Set(Array.isArray(r?.orden) ? r.orden : [])].filter((x) => TONOS.includes(x));
+  return { id: Object.hasOwn(RECETAS, r?.id ?? '') ? r.id : 'degradado', orden: orden.length ? [...orden, ...TONOS.filter((x) => !orden.includes(x))] : null };
+}
+/** Ordena por color y reparte: [los libros de cada repisa]. */
+function porColor(base, repisas, { id, orden }) {
+  if (id === 'noche') return repartir(base.sort((a, b) => claridad(a) - claridad(b)), repisas, franja);
+  if (id === 'contraste') { // uno oscuro, uno claro
+    const ls = base.sort((a, b) => claridad(a) - claridad(b)), mitad = Math.ceil(ls.length / 2);
+    return repartir(ls.slice(0, mitad).flatMap((l, i) => [l, ls[mitad + i]]).filter(Boolean), repisas, () => '');
+  }
+  const tonos = (id === 'propio' ? orden : RECETAS[id]) ?? TONOS, ls = base.sort((a, b) => tonos.indexOf(tono(a)[0]) - tonos.indexOf(tono(b)[0]) || tono(a)[1] - tono(b)[1]);
+  // En columnas, cada repisa recorre todos los colores: así el mismo color queda a la misma altura del ancho.
+  return id === 'columnas' ? repisas.map((_, r) => ls.filter((_, i) => i % repisas.length === r)) : repartir(ls, repisas, tonoDe);
+}
 
 /** Repisas con nombre, sus libros a la vista y el ancho que hoy ocupa la más llena. Lo guardado atrás no se toca. */
 function leerLibrero(libros, idioma) {
@@ -94,17 +122,17 @@ function reunir(libros, { vista, ancho }) {
 }
 
 export const IDEAS = ['reunir', 'genero', 'autor', 'epoca', 'color', 'lectura'];
-const CLAVES = { genero: (l) => l.genero, autor: (l) => (normalizar(l.autor)[0] ?? '').toUpperCase(), epoca, color: (l) => tono(l)[0], lectura: (l) => l.estado };
+const CLAVES = { genero: (l) => l.genero, autor: (l) => (normalizar(l.autor)[0] ?? '').toUpperCase(), epoca, color: tonoDe, lectura: (l) => l.estado };
 
 /** Devuelve { libros, movidos, repisas: [{ nombre, libros, temas, llegan }] }, o null si esa idea no aplica. */
-export function proponer(libros, idea, idioma = 'es') {
+export function proponer(libros, idea, idioma = 'es', receta = { id: 'degradado' }) {
   const librero = leerLibrero(libros, idioma), { vista, repisas, ancho } = librero;
   if (!repisas.length || vista.length < 2) return null;
-  const clave = CLAVES[idea];
+  const clave = idea === 'color' && ['noche', 'contraste'].includes(receta.id) ? franja : CLAVES[idea];
   let nuevos;
   if (idea === 'reunir') nuevos = reunir(libros, librero);
   else {
-    if (new Set(vista.map(idea === 'autor' ? (l) => normalizar(l.autor) : clave)).size < 2) return null;
+    if (new Set(vista.map(idea === 'autor' ? (l) => normalizar(l.autor) : CLAVES[idea])).size < 2) return null;
     const base = porAutor(vista, idioma);
     // Las categorías parten por donde ya están: así se mueven menos libros.
     const lugar = new Map(agrupar(vista, 'genero', idioma).map((g) => [g.clave, g.libros.reduce((s, l) => s + repisas.indexOf(l.estante), 0) / g.libros.length]));
@@ -112,10 +140,10 @@ export function proponer(libros, idea, idioma = 'es') {
       genero: (a, b) => !a.genero - !b.genero || lugar.get(a.genero) - lugar.get(b.genero) || a.genero.localeCompare(b.genero, idioma),
       autor: () => 0,
       epoca: (a, b) => (anioDe(a.escrito) ?? 9999) - (anioDe(b.escrito) ?? 9999),
-      color: (a, b) => TONOS.indexOf(tono(a)[0]) - TONOS.indexOf(tono(b)[0]) || tono(a)[1] - tono(b)[1],
       lectura: (a, b) => ['leyendo', 'pendiente', '', 'leido'].indexOf(a.estado) - ['leyendo', 'pendiente', '', 'leido'].indexOf(b.estado),
     }[idea];
-    nuevos = [...repartir(base.sort(por), repisas, clave).flatMap((ls, i) => acomodar(ls, repisas[i], ancho)), ...libros.filter((l) => l.posicion === 'atras' || l.fuera)];
+    const partes = idea === 'color' ? porColor(base, repisas, receta) : repartir(base.sort(por), repisas, clave);
+    nuevos = [...partes.flatMap((ls, i) => acomodar(ls, repisas[i], ancho)), ...libros.filter((l) => l.posicion === 'atras' || l.fuera)];
   }
   return resumir(libros, nuevos, clave, idioma);
 }

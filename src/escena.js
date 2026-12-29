@@ -374,7 +374,7 @@ export function crearEscena(contenedor, { alElegir, alPasar, alMover, alCerrar, 
     bajoVista = baul ? baul.y - .9 : alturas.at(-1) - .95;
     encuadrar();
     const corridos = fines.map((fin) => Math.max(0, (ANCHO / 2 - fin) / 2));
-    for (const [id, o] of libros) ponerCinta(o, !!marcados?.has(id));
+    for (const [id, o] of libros) { ponerCinta(o, !!marcados?.has(id)); if (!vuelo && o.vuelo) { o.vuelo = null; o.retardo = 0; } } // un orden nuevo corta el vuelo anterior
     const aLaVista = new Set([...libros].filter(([, o]) => o.meta?.escala).map(([id]) => id));
     for (const [id, o] of libros) {
       if (puestos.has(id)) {

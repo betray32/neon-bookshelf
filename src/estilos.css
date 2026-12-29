@@ -494,3 +494,15 @@ dialog.cofre, .cofre-sale { transform-origin: var(--baul, 50% 80%); } .cofre-sal
 .organizar .es-simulacion { position: sticky; bottom: 0; z-index: 2; margin: 0; background: linear-gradient(rgb(255 179 71 / .09), rgb(255 179 71 / .09)), #10141f; box-shadow: 0 -14px 30px rgb(0 0 0 / .4); } .organizar .es-simulacion .pie { margin: 0; padding: 0; } .organizar .ideas button { scroll-margin-bottom: 170px; }
 .recorriendo :is(.barra, .muelle, .abre-baul) { display: none; } .con-panel .recorrido, body:has(dialog[open]:not(.pregunta)) .recorrido { visibility: hidden; }
 @media (max-width: 860px) { .recorrido p { display: none; } }
+
+/* Orden de los colores en Organizar */
+.ideas .tintas { display: grid; gap: 12px; padding: 4px 2px 10px; scroll-margin: 90px 0 150px; }
+.recetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ideas .recetas button { display: grid; grid-template-columns: 1fr; gap: 7px; padding: 8px 9px 9px; border-radius: 13px; } .recetas b { font-size: .9rem; font-weight: 580; line-height: 1.2; }
+.ideas .franjas { display: flex; gap: 1px; height: 26px; } .franjas i { flex: 1; border-radius: 2px 2px 0 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+.mis-colores { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mis-colores li { display: grid; grid-template-columns: 26px 1fr auto auto auto; align-items: center; gap: 10px; padding: 4px 6px 4px 10px; border: 1px solid var(--linea); border-radius: 12px; cursor: grab; } .mis-colores .va { opacity: .45; } .mis-colores .aqui { border-color: var(--hielo); box-shadow: 0 -2px 0 var(--hielo); }
+.mis-colores i { width: 26px; height: 26px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); } .ideas .mis-colores span { font-size: .88rem; font-variant-numeric: tabular-nums; }
+.ideas .mis-colores button { display: grid; place-items: center; grid-template-columns: 1fr; width: 36px; min-height: 36px; padding: 0; } .mis-colores [aria-disabled=true] { opacity: .35; cursor: default; }
+.ideas .tintas .texto { justify-self: start; }
+@media (max-width: 1080px) { .recorrido p { display: none; } }

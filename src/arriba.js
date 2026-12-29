@@ -18,8 +18,8 @@ export function volverArriba() {
     const donde = ventanaDeArriba();
     if (donde !== document.body && !donde.contains(c)) return;
     if (caja !== c || !boton.isConnected) { ocultar(); caja = c; boton.replaceChildren(...flechaArriba()); donde.append(boton); boton.showPopover(); }
-    const r = c.getBoundingClientRect(), pie = c.querySelector('.alta-pie');
-    boton.style.right = `${Math.max(12, innerWidth - r.right + 24)}px`; boton.style.bottom = `${Math.max(12, innerHeight - r.bottom + 18 + (pie?.checkVisibility() ? pie.offsetHeight : 0))}px`;
+    const r = c.getBoundingClientRect(), pie = c.querySelector('.alta-pie, .es-simulacion');
+    boton.style.right = `${Math.max(12, innerWidth - r.right + 24)}px`; boton.style.bottom = `${Math.max(12, innerHeight - r.bottom + 18 + (pie?.checkVisibility() && pie.getBoundingClientRect().bottom > r.bottom - 90 ? pie.offsetHeight : 0))}px`;
   };
   document.addEventListener('scroll', (e) => { const c = e.target; if (c instanceof Element && c.clientHeight > 300 && !c.matches('textarea')) revisar(c); }, { capture: true, passive: true });
   // Si la caja se cerró o cambió de contenido, el botón se va con ella.
